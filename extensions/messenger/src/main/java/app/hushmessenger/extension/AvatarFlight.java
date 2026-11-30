@@ -42,7 +42,7 @@ final class AvatarFlight {
     static final long FLY_MS = 360;
     static final long BURST_MS = 420;
     /** A chat that opens later than this after a tap wasn't opened by it. */
-    static final long PICK_MS = 1200;
+    static final long PICK_MS = 2500;
     /** The most one frame may move the animation on, so a stall while Messenger builds the chat doesn't skip it. */
     static final long MAX_STEP_MS = 24;
     /** Chat rows are about this tall. Story tiles, tabs and messages outside this range are ignored. */

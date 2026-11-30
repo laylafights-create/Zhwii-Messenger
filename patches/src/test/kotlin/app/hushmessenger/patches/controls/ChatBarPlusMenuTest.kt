@@ -156,7 +156,7 @@ private val ALL = setOf(SYNTHETIC_CHAT_BAR_TEST, SYNTHETIC_CHAT_BAR_MENU, SYNTHE
 
 private fun Method.code() = implementation!!.instructions.toList()
 
-private fun Method.helperCalls() = code().indices.filter { (code()[it] as? ReferenceInstruction)?.reference?.toString() == CHAT_BAR_PLUS_MENU_CALL }
+private fun Method.helperCalls() = code().indices.filter { (code()[it] as? ReferenceInstruction)?.reference?.toString() in setOf(CHAT_BAR_PLUS_MENU_CALL, CHAT_BAR_PLUS_VOICE_CALL, CHAT_BAR_PLUS_GALLERY_CALL) }
 
 /** #241: on 588 the switch answers Messenger's own flags for moving the chat bar's buttons into the + menu. */
 class ChatBarPlusMenuTest {

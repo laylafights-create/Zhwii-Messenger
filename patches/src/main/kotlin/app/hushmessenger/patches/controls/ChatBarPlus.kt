@@ -42,6 +42,15 @@ internal const val CHAT_BAR_GALLERY_FLAG = 0x10104dc000f40e8L
 internal const val CHAT_BAR_VOICE_FLAG = 0x10104dc001440ebL
 internal const val CHAT_BAR_PLUS_MENU_CALL = "Lapp/hushmessenger/extension/ChatBarPlus;->menuFlag(I)Z"
 
+/** The mic's flag asks on its own, so the Telegram-style bar can keep the mic in the chat bar. */
+internal const val CHAT_BAR_PLUS_VOICE_CALL = "Lapp/hushmessenger/extension/ChatBarPlus;->menuVoiceFlag(I)Z"
+
+/**
+ * The gallery's flag asks on its own too. The Telegram-style bar keeps the gallery button in the bar, next to the mic, as
+ * the one that opens the photos, and only the camera goes into the + menu.
+ */
+internal const val CHAT_BAR_PLUS_GALLERY_CALL = "Lapp/hushmessenger/extension/ChatBarPlus;->menuGalleryFlag(I)Z"
+
 private val CHAT_BAR_MENU_FLAGS = setOf(CHAT_BAR_MENU_FLAG, CHAT_BAR_GALLERY_FLAG, CHAT_BAR_VOICE_FLAG)
 
 /** The upload notices of the menu's camera and voice rows. Only the + menu's builder loads them. */
@@ -116,8 +125,15 @@ internal fun MutableMethod.validateChatBarPlusMenu() {
  * wrote it, so a chat the test leaves out (Marketplace, for one) keeps its bar. Later reads go first.
  */
 internal fun MutableMethod.injectChatBarPlusMenu() {
-    for (site in chatBarMenuSites().asReversed()) addInstructions(site.result + 1, """
-        invoke-static/range {v${site.register} .. v${site.register}}, $CHAT_BAR_PLUS_MENU_CALL
-        move-result v${site.register}
-    """.trimIndent())
+    for (site in chatBarMenuSites().asReversed()) {
+        val call = when (site.flag) {
+            CHAT_BAR_VOICE_FLAG -> CHAT_BAR_PLUS_VOICE_CALL
+            CHAT_BAR_GALLERY_FLAG -> CHAT_BAR_PLUS_GALLERY_CALL
+            else -> CHAT_BAR_PLUS_MENU_CALL
+        }
+        addInstructions(site.result + 1, """
+            invoke-static/range {v${site.register} .. v${site.register}}, $call
+            move-result v${site.register}
+        """.trimIndent())
+    }
 }

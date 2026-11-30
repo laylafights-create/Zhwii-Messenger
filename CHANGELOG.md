@@ -5,7 +5,9 @@
 ### New
 
 - With `Chat Reveal` on, tapping a chat in your list now lifts its picture off the row, flies it up to the chat's header and bursts the chat open from there. It takes the place of the slide in. Chats opened from a notification or a separate screen open as before.
-- A new `Animation speed` slider under `Chat Reveal` sets how fast the entrance and the flying picture play, from 0.25× to 2×.
+- A new `Animation speed` slider under `Chat Reveal` sets how fast the entrance and the flying picture play, from 0.25× to 5×.
+- Fixed `Chat Reveal` not playing when a chat is opened again after leaving it.
+- `Telegram-style chat bar` did nothing on Messenger 588. It now moves the camera into the + menu through Messenger's own flags and keeps the gallery (which opens the photos) and the mic beside the message box.
 - Fixed the `Chat menu` section in settings not opening when tapped.
 - `Text animation` is a new switch under Conversations, and it starts off. Typed letters drop in from above out of a blur, deleted ones drift off as fine dust, and a rounded cursor in your theme's colour glides along and stretches as it moves.
 

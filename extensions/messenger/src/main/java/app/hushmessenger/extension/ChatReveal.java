@@ -29,7 +29,7 @@ public final class ChatReveal {
     /** The speed picked under the switch, in percent of the usual one. It covers the flight and the burst too. */
     static final String SPEED = "chat_reveal_speed";
     static final int SPEED_MIN = 25;
-    static final int SPEED_MAX = 200;
+    static final int SPEED_MAX = 500;
     static final int SPEED_STEP = 25;
     static final int SPEED_USUAL = 100;
     static final long REVEAL_MS = 380;

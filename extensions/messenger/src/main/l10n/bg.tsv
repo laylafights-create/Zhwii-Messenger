@@ -1073,7 +1073,7 @@ landscape.description	Позволява на Messenger да се завърта
 chat_bar_plus.title	Бутоните на чата в менюто +
 chat_bar_plus.description	До полето за съобщение остава само +. Бутоните за камера, галерия и микрофон стават редове в менюто, което + отваря, и работят по същия начин оттам. Нужен е Android 10 или по-нов.
 chat_bar_custom.title	Telegram-style chat bar
-chat_bar_custom.description	Takes the camera and gallery buttons off the chat bar and adds a paperclip just before the mic. Tap the paperclip to open your photos right away. The camera and a Customize row go into the menu the + button opens. Press and hold the paperclip to choose which buttons show. It also tries to lay the bar out like Telegram's, with the emoji button inside the message box on the left and the paperclip and mic on the right. That part is experimental and can be switched off in the customizer. Not used while the + menu option above is on. Needs Android 10 or newer.
+chat_bar_custom.description	В Messenger 588 само камерата и галерията се преместват в менюто +, а микрофонът остава. Кламерът, настройването и оформлението тип Telegram още не са налични. Рестартирайте Messenger след промяна.
 call_recording.title	Записване на обаждания
 call_recording.description	Добавя бутон Запис над Messenger по време на обаждане. Обаждането се записва в един звуков файл в Recordings/Messenger Calls на телефона ви (Music/Messenger Calls на Android 10 и 11). Докато е включено, обажданията използват обикновения аудио път на Android вместо този на Messenger, а Messenger трябва да се рестартира, след като го промените. Messenger не казва на другите, а законите за записване се различават според мястото, затова първо получете съгласието на всички.
 call_captions.title	Надписи на живо при обаждания

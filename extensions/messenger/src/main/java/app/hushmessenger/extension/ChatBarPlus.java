@@ -73,6 +73,32 @@ public final class ChatBarPlus {
     public static boolean menuFlag(int stock) {
         if (stock != 0) return true;
         try {
+            // The Telegram-style bar takes the camera the same way. 588 has no views for it to move.
+            return Settings.enabled(KEY) || Settings.enabled(ChatBarCustom.KEY);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't move the chat bar buttons into the + menu", error);
+            return false;
+        }
+    }
+
+    /**
+     * [menuFlag] for the gallery's own flag. The Telegram-style bar leaves the gallery button beside the mic, where it
+     * opens the photos like Telegram's paperclip, and only the + menu switch takes it into the menu.
+     */
+    public static boolean menuGalleryFlag(int stock) {
+        if (stock != 0) return true;
+        try {
+            return Settings.enabled(KEY);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't move the chat bar buttons into the + menu", error);
+            return false;
+        }
+    }
+
+    /** [menuFlag] for the mic's own flag. The Telegram-style bar leaves the mic beside the message box. */
+    public static boolean menuVoiceFlag(int stock) {
+        if (stock != 0) return true;
+        try {
             return Settings.enabled(KEY);
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't move the chat bar buttons into the + menu", error);

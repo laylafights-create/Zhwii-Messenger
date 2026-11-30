@@ -1080,7 +1080,7 @@ landscape.description	Cho phép Messenger xoay ngang theo điện thoại, để
 chat_bar_plus.title	Đưa nút trên thanh chat vào menu +
 chat_bar_plus.description	Chỉ còn + bên cạnh hộp tin nhắn. Các nút máy ảnh, thư viện và micrô trở thành các dòng trong menu mà + mở ra, và vẫn hoạt động như cũ. Cần Android 10 hoặc mới hơn.
 chat_bar_custom.title	Thanh nhập kiểu Telegram
-chat_bar_custom.description	Đưa nút máy ảnh và thư viện khỏi thanh nhập và thêm một ghim kẹp giấy ngay trước micrô. Chạm vào ghim để mở ngay ảnh của bạn. Máy ảnh và dòng Tùy chỉnh nằm trong menu mà nút + mở ra. Nhấn giữ ghim để chọn nút nào hiện. Tính năng cũng thử xếp thanh nhập giống Telegram: emoji nằm bên trái trong ô nhập, ghim và micrô bên phải. Phần này là thử nghiệm và tắt được ngay trong bảng tùy chỉnh. Không dùng khi tùy chọn menu + ở trên đang bật. Cần Android 10 hoặc mới hơn.
+chat_bar_custom.description	Trên Messenger 588: chỉ máy ảnh và thư viện được đưa vào menu +, micrô ở lại. Chưa có nút ghim giấy, bảng tùy chỉnh và bố cục Telegram. Khởi động lại Messenger sau khi bật hoặc tắt.
 call_recording.title	Ghi âm cuộc gọi
 call_recording.description	Thêm nút Ghi âm trên Messenger trong khi gọi. Cuộc gọi được lưu thành một tệp âm thanh trong Recordings/Messenger Calls trên điện thoại (Music/Messenger Calls trên Android 10 và 11). Khi bật, cuộc gọi dùng đường âm thanh thông thường của Android thay vì của Messenger, và cần khởi động lại Messenger sau khi thay đổi. Messenger không báo cho những người khác, và luật về ghi âm khác nhau tùy nơi, vì vậy hãy hỏi ý kiến mọi người trước.
 call_captions.title	Phụ đề trực tiếp khi gọi

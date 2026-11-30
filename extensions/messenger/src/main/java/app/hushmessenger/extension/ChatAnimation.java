@@ -65,16 +65,17 @@ public final class ChatAnimation {
         if (nextAnim == SWITCH_FADE) switchedAt = SystemClock.uptimeMillis();
         // The header and messages come in one by one, with or without the slide, and whichever animation Messenger
         // gave the chat (a chat opened from the inbox often gets only a fade, or none). Once per chat (ChatReveal).
-        if (revealedChats.put(chat, Boolean.TRUE) == null) {
-            // A chat opened by tapping its row flies the picture up and bursts open instead (AvatarFlight). It starts
-            // the messages' entrance itself, and takes the place of the slide in. Back still slides it out.
-            if (nextAnim != SWITCH_FADE && AvatarFlight.start(chat)) {
-                if (on()) slidIn.put(chat, Boolean.TRUE);
-                slidingInUntil = SystemClock.uptimeMillis() + PENDING;
-                return still();
-            }
-            ChatReveal.start(viewOf(chat));
+        // A chat opened by tapping its row flies the picture up and bursts open (AvatarFlight), every time: Messenger
+        // can open a chat again in the fragment it used before, so this doesn't ask whether that one has played. The
+        // flight starts the messages' entrance itself and takes the place of the slide in. Back still slides it out.
+        if (nextAnim != SWITCH_FADE && AvatarFlight.start(chat)) {
+            revealedChats.put(chat, Boolean.TRUE);
+            if (on()) slidIn.put(chat, Boolean.TRUE);
+            slidingInUntil = SystemClock.uptimeMillis() + PENDING;
+            return still();
         }
+        // Without a tap, once per opening: closing the chat lets it play again.
+        if (revealedChats.put(chat, Boolean.TRUE) == null) ChatReveal.start(viewOf(chat));
         if (nextAnim == 0 || nextAnim == SWITCH_FADE || !on()) return null;
         slidIn.put(chat, Boolean.TRUE);
         // The inbox can draw its first held frame before the chat draws its first one.
@@ -100,6 +101,7 @@ public final class ChatAnimation {
     }
 
     static Animation close(Object chat) {
+        revealedChats.remove(chat);
         if (slidIn.remove(chat) == null || !on()) return null;
         // Another chat fading in over this one replaces it rather than going back.
         if (SystemClock.uptimeMillis() - switchedAt < SAME_PASS) return null;

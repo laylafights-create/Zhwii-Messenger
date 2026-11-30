@@ -1073,7 +1073,7 @@ landscape.description	讓 Messenger 隨手機轉成橫向，鍵盤更寬，照�
 chat_bar_plus.title	將聊天列按鈕移到 + 選單
 chat_bar_plus.description	訊息框旁只留下 +。相機、相簿和麥克風按鈕會變成 + 選單裡的項目，用法不變。需要 Android 10 或更新版本。
 chat_bar_custom.title	Telegram-style chat bar
-chat_bar_custom.description	Takes the camera and gallery buttons off the chat bar and adds a paperclip just before the mic. Tap the paperclip to open your photos right away. The camera and a Customize row go into the menu the + button opens. Press and hold the paperclip to choose which buttons show. It also tries to lay the bar out like Telegram's, with the emoji button inside the message box on the left and the paperclip and mic on the right. That part is experimental and can be switched off in the customizer. Not used while the + menu option above is on. Needs Android 10 or newer.
+chat_bar_custom.description	在 Messenger 588，只有相機和圖庫會移到 + 選單，麥克風保留。迴紋針、自訂面板和 Telegram 版面尚未提供。切換後請重新啟動 Messenger。
 call_recording.title	通話錄音
 call_recording.description	在通話期間於 Messenger 上方加入錄音按鈕。通話會存成一個音訊檔，放在手機的 Recordings/Messenger Calls（Android 10 和 11 為 Music/Messenger Calls）。開啟時，通話會改用 Android 的一般音訊路徑，而不是 Messenger 自己的路徑，變更後需要重新啟動 Messenger。Messenger 不會通知其他人，而各地的錄音法規不同，所以請先取得所有人的同意。
 call_captions.title	通話即時字幕

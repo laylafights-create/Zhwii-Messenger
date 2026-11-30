@@ -6,7 +6,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import java.text.DecimalFormat;
 
-/** Under Chat Reveal: a slider for the animation's speed, from 0.25× to 2×, and a way back to 1×. Saves at once. */
+/** Under Chat Reveal: a slider for the animation's speed, from 0.25× to 5×, and a way back to 1×. Saves at once. */
 final class ChatRevealSpeedRow {
     private final SettingsActivity page;
     private TextView value;
