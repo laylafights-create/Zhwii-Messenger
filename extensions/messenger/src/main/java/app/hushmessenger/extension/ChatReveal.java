@@ -1,0 +1,246 @@
+package app.hushmessenger.extension;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.animation.PathInterpolator;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The entrance in the chat-open demo video: once a chat opens, the header's back arrow, picture and name come in one
+ * after another, then the messages come in from the oldest shown to the newest, each one out of a blur and a little
+ * low and small. It rides on the chat's own hooks (ChatAnimation) but has its own switch, Chat Reveal. It reads the chat only through the View API: the message list is found
+ * the way ChatJump finds it, and the header is whatever is drawn above that list. Everything here runs on the main
+ * thread, and a view it can't find is left as Messenger drew it.
+ */
+public final class ChatReveal {
+    /** Its own switch, so the entrance works with or without the slide. It needs the chat hooks of Slide chats. */
+    public static final String KEY = "chat_reveal";
+    static final long REVEAL_MS = 320;
+    /** Between one message starting and the next, and between one header item and the next. */
+    static final long ROW_STEP_MS = 70;
+    static final long HEADER_STEP_MS = 55;
+    /** The header goes first; the first message starts this long after the first header item. */
+    static final long ROWS_AFTER_MS = 90;
+    /** Only the newest messages shown take part, so a full screen of them doesn't take a second to appear. */
+    static final int MAX_ROWS = 8;
+    static final int MAX_HEADER = 4;
+    /** How long a chat that hasn't drawn any message yet is waited for before the entrance is let go. */
+    static final long WAIT_MS = 400;
+    static final float ROW_DROP_DP = 10f;
+    static final float ROW_SCALE = 0.94f;
+    static final float HEADER_SCALE = 0.85f;
+    static final float BLUR_DP = 6f;
+    /** Header items are only looked for this far down, and nothing thinner than this counts as one. */
+    static final float HEADER_REACH_DP = 160f;
+    static final float HEADER_MIN_DP = 12f;
+    /** Blur is set in steps of this many pixels, so a frame doesn't build a new effect for a change nobody sees. */
+    static final float BLUR_STEP_PX = 0.5f;
+
+    private ChatReveal() {}
+
+    /** Android's Remove animations turns this off too. */
+    static boolean on() {
+        return ValueAnimator.areAnimatorsEnabled() && Settings.enabled(KEY);
+    }
+
+    /** Plays the entrance on [root] the first time it draws with messages in it. Does nothing when the setting is off. */
+    static void start(View root) {
+        try {
+            if (root == null || !on()) return;
+            root.getViewTreeObserver().addOnPreDrawListener(new Waiter(root));
+        } catch (RuntimeException error) {
+            Settings.hookFailed(KEY, "Can't animate a chat", error);
+        }
+    }
+
+    /**
+     * Waits for the chat's first frame with messages, then sets every view to where the entrance starts before that
+     * frame is drawn, so nothing shows at full strength for a moment first.
+     */
+    static final class Waiter implements ViewTreeObserver.OnPreDrawListener {
+        private final View root;
+        private long firstLook;
+
+        Waiter(View root) { this.root = root; }
+
+        @Override public boolean onPreDraw() {
+            long now = SystemClock.uptimeMillis();
+            if (firstLook == 0) firstLook = now;
+            try {
+                View list = root.isShown() ? ChatJump.listIn(root) : null;
+                List<View> rows = list == null ? Collections.emptyList() : rowsOf(list);
+                if (rows.isEmpty() && now - firstLook < WAIT_MS) return true;
+                ViewTreeObserver observer = root.getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                if (!rows.isEmpty() || list != null) reveal(root, list, rows);
+            } catch (RuntimeException error) {
+                ViewTreeObserver observer = root.getViewTreeObserver();
+                if (observer.isAlive()) observer.removeOnPreDrawListener(this);
+                Settings.hookFailed(KEY, "Can't animate a chat", error);
+            }
+            return true;
+        }
+    }
+
+    /** The newest messages shown in [list], oldest first. A row that hasn't been laid out yet is left out. */
+    static List<View> rowsOf(View list) {
+        List<View> rows = new ArrayList<>();
+        if (!(list instanceof ViewGroup)) return rows;
+        ViewGroup group = (ViewGroup) list;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View row = group.getChildAt(i);
+            if (row.getVisibility() == View.VISIBLE && row.getWidth() > 0 && row.getHeight() > 0) rows.add(row);
+        }
+        Collections.sort(rows, (a, b) -> Integer.compare(a.getTop(), b.getTop()));
+        return rows.size() > MAX_ROWS ? new ArrayList<>(rows.subList(rows.size() - MAX_ROWS, rows.size())) : rows;
+    }
+
+    /**
+     * The views drawn above [list] in [root], leftmost first (rightmost first in a right-to-left language), which in
+     * a chat is the back arrow, the picture and the name. A header drawn over the list's top, rather than above it,
+     * isn't found, and its chat just goes without that part of the entrance.
+     */
+    static List<View> headerOf(View root, View list) {
+        List<View> found = new ArrayList<>();
+        float density = root.getResources().getDisplayMetrics().density;
+        int[] at = new int[2];
+        root.getLocationOnScreen(at);
+        int rootTop = at[1];
+        int reach = rootTop + Math.round(HEADER_REACH_DP * density);
+        int floor = list == null ? reach : listTop(list);
+        int thin = Math.round(HEADER_MIN_DP * density);
+        ArrayDeque<View> todo = new ArrayDeque<>();
+        todo.add(root);
+        while (!todo.isEmpty()) {
+            View view = todo.poll();
+            if (view == list || !view.isShown()) continue;
+            boolean leaf = !(view instanceof ViewGroup) || ((ViewGroup) view).getChildCount() == 0;
+            if (leaf && view != root && view.getWidth() > 0 && view.getHeight() >= thin && view.getAlpha() > 0f) {
+                view.getLocationOnScreen(at);
+                int bottom = at[1] + view.getHeight();
+                if (at[1] >= rootTop && bottom <= Math.min(floor, reach)) found.add(view);
+            } else if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) todo.add(group.getChildAt(i));
+            }
+        }
+        boolean rtl = ChatAnimation.rightToLeft();
+        int[] a = new int[2];
+        int[] b = new int[2];
+        Collections.sort(found, (x, y) -> {
+            x.getLocationOnScreen(a);
+            y.getLocationOnScreen(b);
+            return rtl ? Integer.compare(b[0], a[0]) : Integer.compare(a[0], b[0]);
+        });
+        return found.size() > MAX_HEADER ? new ArrayList<>(found.subList(0, MAX_HEADER)) : found;
+    }
+
+    private static int listTop(View list) {
+        int[] at = new int[2];
+        list.getLocationOnScreen(at);
+        return at[1];
+    }
+
+    static void reveal(View root, View list, List<View> rows) {
+        long delay = 0;
+        List<View> header = headerOf(root, list);
+        for (View item : header) {
+            play(item, delay, HEADER_SCALE, 0f, false);
+            delay += HEADER_STEP_MS;
+        }
+        delay = header.isEmpty() ? 0 : ROWS_AFTER_MS;
+        for (View row : rows) {
+            play(row, delay, ROW_SCALE, ROW_DROP_DP, true);
+            delay += ROW_STEP_MS;
+        }
+    }
+
+    /** What a view looked like before the entrance, which is what it goes back to however the entrance ends. */
+    static final class Rest {
+        final float alpha;
+        final float scaleX;
+        final float scaleY;
+        final float translationY;
+
+        Rest(View view) {
+            alpha = view.getAlpha();
+            scaleX = view.getScaleX();
+            scaleY = view.getScaleY();
+            translationY = view.getTranslationY();
+        }
+
+        void restore(View view) {
+            view.setAlpha(alpha);
+            view.setScaleX(scaleX);
+            view.setScaleY(scaleY);
+            view.setTranslationY(translationY);
+            if (Build.VERSION.SDK_INT >= 31) view.setRenderEffect(null);
+        }
+    }
+
+    /** Starts [view] hidden, small and soft, and brings it to how it was after [delay] ms. */
+    static void play(View view, long delay, float scale, float dropDp, boolean blur) {
+        float density = view.getResources().getDisplayMetrics().density;
+        Rest rest = new Rest(view);
+        float drop = dropDp * density;
+        float blurPx = blur && Build.VERSION.SDK_INT >= 31 ? BLUR_DP * density : 0f;
+        // The first frame is drawn before the animator's own first value, so the start is set here.
+        begin(view, rest, scale, drop, blurPx);
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setStartDelay(delay);
+        animator.setDuration(REVEAL_MS);
+        animator.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
+        float[] lastBlur = {blurPx};
+        animator.addUpdateListener(a -> {
+            float t = (Float) a.getAnimatedValue();
+            view.setAlpha(rest.alpha * t);
+            view.setScaleX(rest.scaleX * (scale + (1f - scale) * t));
+            view.setScaleY(rest.scaleY * (scale + (1f - scale) * t));
+            view.setTranslationY(rest.translationY + drop * (1f - t));
+            if (blurPx > 0f) lastBlur[0] = blur(view, blurPx * (1f - t), lastBlur[0]);
+        });
+        View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) { animator.cancel(); }
+        };
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                view.removeOnAttachStateChangeListener(detach);
+                rest.restore(view);
+            }
+        });
+        view.addOnAttachStateChangeListener(detach);
+        animator.start();
+    }
+
+    private static void begin(View view, Rest rest, float scale, float drop, float blurPx) {
+        view.setAlpha(0f);
+        view.setScaleX(rest.scaleX * scale);
+        view.setScaleY(rest.scaleY * scale);
+        view.setTranslationY(rest.translationY + drop);
+        if (blurPx > 0f) blur(view, blurPx, -1f);
+    }
+
+    /** Sets the view's blur and returns what it is now. The effect is only rebuilt when it moved a visible step. */
+    static float blur(View view, float radius, float last) {
+        if (Build.VERSION.SDK_INT < 31) return 0f;
+        if (radius < BLUR_STEP_PX) {
+            if (last >= BLUR_STEP_PX || last < 0f) view.setRenderEffect(null);
+            return 0f;
+        }
+        if (Math.abs(radius - last) < BLUR_STEP_PX) return last;
+        view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+        return radius;
+    }
+}
