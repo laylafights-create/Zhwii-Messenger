@@ -1068,6 +1068,8 @@ landscape.title	อนุญาตให้แสดงแนวนอน
 landscape.description	ให้ Messenger หมุนหน้าจอแนวนอนตามการหมุนของโทรศัพท์ เพื่อแป้นพิมพ์ที่กว้างขึ้นและรูปภาพ/วิดีโอที่ใหญ่ขึ้น เริ่มต้น Messenger ใหม่หลังจากเปลี่ยน (ทดลอง)
 chat_bar_plus.title	ปุ่มในแถบแชทไปอยู่ในเมนู +
 chat_bar_plus.description	เหลือเพียง + ข้างกล่องข้อความ ปุ่มกล้อง แกลเลอรี และไมค์จะกลายเป็นแถวในเมนูที่เปิดจาก + และใช้งานได้เหมือนเดิม ต้องใช้ Android 10 ขึ้นไป
+chat_bar_custom.title	Telegram-style chat bar
+chat_bar_custom.description	Takes the camera and gallery buttons off the chat bar and adds a paperclip just before the mic. Tap the paperclip to open your photos right away. The camera and a Customize row go into the menu the + button opens. Press and hold the paperclip to choose which buttons show. It also tries to lay the bar out like Telegram's, with the emoji button inside the message box on the left and the paperclip and mic on the right. That part is experimental and can be switched off in the customizer. Not used while the + menu option above is on. Needs Android 10 or newer.
 call_recording.title	บันทึกเสียงการโทร
 call_recording.description	เพิ่มปุ่มบันทึกเสียงเหนือหน้าจอ Messenger ขณะโทร ไฟล์เสียงจะบันทึกใน Recordings/Messenger Calls (ต้องได้รับความยินยอมจากคู่สนทนาก่อน และต้องใช้ Android 10 ขึ้นไป)
 call_captions.title	คำบรรยายสดขณะโทร

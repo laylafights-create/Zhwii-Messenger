@@ -1,0 +1,730 @@
+package app.hushmessenger.extension;
+
+import android.app.Activity;
+import android.animation.ValueAnimator;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.TextView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+/**
+ * Telegram-style chat bar. The camera and gallery buttons leave the chat bar, and a paperclip goes just before the
+ * microphone in the row of buttons beside the message box. Tapping the paperclip opens the photos straight away, by
+ * tapping Messenger's own gallery button. The camera and a "Customize chat bar" row go into the menu the + button
+ * opens, through {@link ChatBarPlus}, which already finds that menu. Pressing and holding the paperclip opens the same
+ * customizer, a Telegram-style bottom sheet with a switch for each button.
+ *
+ * Messenger lists the buttons as camera, gallery and microphone, and the names are in the phone's language, so the
+ * first one is taken for the camera and the second for the gallery. It rides on the chat fragment hook of
+ * {@link ChatBarPlus}, which already sees every chat's view and finds the two bars, so it needs no hook of its own.
+ * Hiding is only a visibility change on Messenger's own button, so every state Messenger puts the buttons in keeps
+ * working, and switching the control off gives every button back.
+ *
+ * When "Chat bar buttons in the + menu" is on it owns those buttons already, so this stays out of the way.
+ */
+public final class ChatBarCustom {
+    static final String KEY = "chat_bar_custom";
+    /** The names of the buttons you hid, as a string set. */
+    static final String HIDDEN = "chat_bar_custom_hidden_v2";
+    private static final String TAG = "chat_bar_custom_button";
+    private static final int FALLBACK_DP = 40;
+    /** Whether the row is laid out like Telegram's (experimental). On unless switched off in the customizer. */
+    static final String LAYOUT = "chat_bar_custom_layout";
+    /** Telegram's blue. */
+    private static final int TELEGRAM_BLUE = 0xFF3390EC;
+
+    /** Buttons this control hid, so only those are given back and Messenger's own hidden ones stay hidden. */
+    private static final Map<View, Boolean> hiding = new WeakHashMap<>();
+    /** Every named button seen in a bar, with its name, so a hidden one still has a row to bring it back. */
+    private static final Map<View, String> known = new WeakHashMap<>();
+    /** What each button drew while it was still shown, for its row in the sheet. */
+    private static final Map<View, Bitmap> icons = new WeakHashMap<>();
+
+    /** The children of each group this control reordered, in Messenger's own order, so they can be put back. */
+    private static final Map<ViewGroup, List<View>> original = new WeakHashMap<>();
+
+    private ChatBarCustom() { }
+
+    /** Called from {@link ChatBarPlus} on every layout of a chat. Never throws. */
+    static void look(View root) {
+        try {
+            ViewGroup bar = ChatBarPlus.named(root, ChatBarPlus.BAR);
+            ViewGroup actions = bar == null ? null : ChatBarPlus.actionsBeside(bar);
+            if (actions == null) return;
+            if (!active()) {
+                giveBack(actions);
+                removeButton(actions);
+                arrange(bar, actions, false);
+                return;
+            }
+            List<View> buttons = new ArrayList<>();
+            ChatBarPlus.buttonsIn(actions, buttons);
+            Set<String> hidden = savedHidden();
+            if (hidden == null) {
+                // First time: the camera and the gallery, the first two buttons in the row, go into the paperclip's sheet.
+                hidden = new HashSet<>();
+                int taken = 0;
+                for (View button : buttons) {
+                    String first = InvisibleButtons.nameOf(button);
+                    if (first == null) continue;
+                    hidden.add(first);
+                    if (++taken == 2) break;
+                }
+                save(hidden);
+            }
+            for (View button : buttons) {
+                String name = InvisibleButtons.nameOf(button);
+                // A button with no name couldn't be listed to bring it back, so it stays where it is.
+                if (name == null) continue;
+                known.put(button, name);
+                if (button.getVisibility() == View.VISIBLE && !icons.containsKey(button)) {
+                    Bitmap picture = ChatBarPlus.iconOf(button);
+                    if (picture != null) icons.put(button, picture);
+                }
+                if (hidden.contains(name)) {
+                    if (button.getVisibility() == View.VISIBLE) {
+                        hiding.put(button, true);
+                        button.setVisibility(View.GONE);
+                    }
+                } else if (hiding.remove(button) != null && button.getVisibility() == View.GONE) {
+                    button.setVisibility(View.VISIBLE);
+                }
+            }
+            placeButton(root, actions, buttons);
+            arrange(bar, actions, layoutWanted());
+            Settings.enabled(KEY);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't customize the chat bar", error);
+        }
+    }
+
+    static boolean layoutWanted() {
+        SharedPreferences prefs = Settings.preferences;
+        return prefs == null || prefs.getBoolean(LAYOUT, true);
+    }
+
+    /**
+     * Telegram's order, tried without being able to see Messenger's views: the message box first, then the paperclip and
+     * the microphone after it, and the emoji button at the start inside the box. Nothing moves unless the row is a plain
+     * horizontal one holding an EditText, and a button is only taken for the emoji button when it's a clickable sibling of
+     * the EditText after it. With [on] false everything goes back where Messenger had it. Never throws.
+     */
+    private static void arrange(ViewGroup bar, ViewGroup actions, boolean on) {
+        try {
+            if (!(bar.getParent() instanceof ViewGroup)) return;
+            ViewGroup row = (ViewGroup) bar.getParent();
+            if (!on) {
+                restore(row);
+                return;
+            }
+            if (!(row instanceof LinearLayout)) return;
+            View actionsBox = directChild(row, actions);
+            EditText field = firstEdit(row, actions);
+            View fieldBox = field == null ? null : directChild(row, field);
+            if (actionsBox == null || fieldBox == null || actionsBox == fieldBox || directChild(row, bar) == fieldBox) return;
+            remember(row);
+            int fieldAt = row.indexOfChild(fieldBox);
+            int actionsAt = row.indexOfChild(actionsBox);
+            if (actionsAt < fieldAt) {
+                row.removeView(actionsBox);
+                row.addView(actionsBox, row.indexOfChild(fieldBox) + 1);
+            }
+            // The emoji button: a clickable view after the EditText in the EditText's own row.
+            if (field.getParent() instanceof LinearLayout) {
+                LinearLayout inside = (LinearLayout) field.getParent();
+                if (inside.getOrientation() == LinearLayout.HORIZONTAL) {
+                    remember(inside);
+                    int editAt = inside.indexOfChild(field);
+                    View emoji = null;
+                    for (int i = editAt + 1; i < inside.getChildCount() && emoji == null; i++) {
+                        View candidate = inside.getChildAt(i);
+                        if (candidate.isClickable() && candidate.getVisibility() == View.VISIBLE) emoji = candidate;
+                    }
+                    if (emoji != null) {
+                        inside.removeView(emoji);
+                        inside.addView(emoji, 0);
+                    }
+                }
+            }
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't lay the chat bar out like Telegram's", error);
+        }
+    }
+
+    private static void remember(ViewGroup group) {
+        if (original.containsKey(group)) return;
+        List<View> children = new ArrayList<>();
+        for (int i = 0; i < group.getChildCount(); i++) children.add(group.getChildAt(i));
+        original.put(group, children);
+    }
+
+    /** Puts each group this control reordered back in Messenger's order. */
+    private static void restore(ViewGroup row) {
+        List<ViewGroup> groups = new ArrayList<>(original.keySet());
+        for (ViewGroup group : groups) {
+            List<View> children = original.remove(group);
+            if (children == null || !group.isAttachedToWindow()) continue;
+            for (View child : children) {
+                if (child.getParent() != group) continue;
+                group.removeView(child);
+                group.addView(child);
+            }
+        }
+    }
+
+    /** The child of [row] that holds [view], or null. */
+    private static View directChild(ViewGroup row, View view) {
+        View step = view;
+        while (step != null && step.getParent() != row) {
+            if (!(step.getParent() instanceof View)) return null;
+            step = (View) step.getParent();
+        }
+        return step;
+    }
+
+    /** The first EditText under [group], skipping the buttons' own bar. */
+    private static EditText firstEdit(View group, ViewGroup skip) {
+        if (group == skip) return null;
+        if (group instanceof EditText) return (EditText) group;
+        if (!(group instanceof ViewGroup) || ChatJump.isList(group.getClass())) return null;
+        ViewGroup parent = (ViewGroup) group;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            EditText found = firstEdit(parent.getChildAt(i), skip);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** On, and not while the + menu has taken the buttons. */
+    private static boolean active() {
+        return Settings.wouldUse(KEY) && !Settings.wouldUse(ChatBarPlus.KEY);
+    }
+
+    /** The names you hid, or null before anything has been saved. */
+    private static Set<String> savedHidden() {
+        SharedPreferences prefs = Settings.preferences;
+        Set<String> saved = prefs == null ? null : prefs.getStringSet(HIDDEN, null);
+        return saved == null ? null : new HashSet<>(saved);
+    }
+
+    static Set<String> hidden() {
+        Set<String> saved = savedHidden();
+        return saved == null ? new HashSet<>() : saved;
+    }
+
+    private static void giveBack(ViewGroup actions) {
+        List<View> buttons = new ArrayList<>();
+        ChatBarPlus.buttonsIn(actions, buttons);
+        for (View button : buttons) {
+            if (hiding.remove(button) != null && button.getVisibility() == View.GONE) button.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static void removeButton(ViewGroup actions) {
+        View ours = actions.findViewWithTag(TAG);
+        if (ours != null && ours.getParent() instanceof ViewGroup) ((ViewGroup) ours.getParent()).removeView(ours);
+    }
+
+    /** Puts the paperclip just before the microphone, once, and keeps it there when Messenger adds to the bar. */
+    private static void placeButton(View root, ViewGroup actions, List<View> buttons) {
+        List<View> named = new ArrayList<>();
+        for (View button : buttons) if (InvisibleButtons.nameOf(button) != null) named.add(button);
+        // The microphone is the last button in the row. Without one the paperclip goes at the end of the bar.
+        View mic = named.size() >= 3 ? named.get(named.size() - 1) : null;
+        ViewGroup home = mic != null && mic.getParent() instanceof ViewGroup ? (ViewGroup) mic.getParent() : actions;
+        if (!(home instanceof LinearLayout)) return; // Only a plain row can take one more child safely.
+        View ours = actions.findViewWithTag(TAG);
+        if (ours == null) {
+            ImageView button = new ImageView(actions.getContext());
+            button.setTag(TAG);
+            button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            button.setContentDescription(words(false));
+            button.setClickable(true);
+            button.setFocusable(true);
+            int pad = dp(actions, 8);
+            button.setPadding(pad, pad, pad, pad);
+            TypedValue ripple = new TypedValue();
+            if (actions.getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+                && ripple.resourceId != 0) {
+                button.setBackgroundResource(ripple.resourceId);
+            }
+            button.setOnClickListener(tapped -> openPhotos(root, actions));
+            button.setOnLongClickListener(held -> { pick(root, actions); return true; });
+            InvisibleButtons.own(button, words(false));
+            ours = button;
+            int size = sizeOf(actions, buttons);
+            int at = mic == null ? home.getChildCount() : home.indexOfChild(mic);
+            home.addView(button, at, new LinearLayout.LayoutParams(size, size));
+        } else if (ours.getParent() != home || (mic != null && home.indexOfChild(ours) != home.indexOfChild(mic) - 1)
+            || (mic == null && home.indexOfChild(ours) != home.getChildCount() - 1)) {
+            ((ViewGroup) ours.getParent()).removeView(ours);
+            home.addView(ours, mic == null ? home.getChildCount() : home.indexOfChild(mic));
+        }
+        ((ImageView) ours).setImageDrawable(new Clip(colorOf(buttons)));
+    }
+
+    /** The named buttons in the row, in order: camera, gallery, microphone. */
+    private static List<View> named(ViewGroup actions) {
+        List<View> buttons = new ArrayList<>();
+        ChatBarPlus.buttonsIn(actions, buttons);
+        List<View> named = new ArrayList<>();
+        for (View button : buttons) if (InvisibleButtons.nameOf(button) != null) named.add(button);
+        return named;
+    }
+
+    private static boolean night(Activity activity) {
+        return (activity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** The paperclip's tap: Messenger's gallery button, the second one in the row, whether or not it's hidden. */
+    private static void openPhotos(View root, ViewGroup actions) {
+        try {
+            List<View> named = named(actions);
+            if (named.size() < 2) {
+                pick(root, actions);
+                return;
+            }
+            View gallery = named.get(1);
+            root.post(gallery::performClick);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't open the photos from the paperclip", error);
+        }
+    }
+
+    /**
+     * Rows for the + menu: the camera, once it has left the bar, and the customizer. {@link ChatBarPlus} puts them in the
+     * menu + opens. Empty while this control is off or the + menu switch has taken the buttons.
+     */
+    static List<ChatBarPlus.Moved> menuItems(View root) {
+        List<ChatBarPlus.Moved> items = new ArrayList<>();
+        try {
+            if (!active()) return items;
+            ViewGroup bar = ChatBarPlus.named(root, ChatBarPlus.BAR);
+            ViewGroup actions = bar == null ? null : ChatBarPlus.actionsBeside(bar);
+            if (actions == null) return items;
+            List<View> named = named(actions);
+            if (!named.isEmpty()) {
+                View camera = named.get(0);
+                String name = InvisibleButtons.nameOf(camera);
+                if (name != null && hidden().contains(name)) {
+                    items.add(new ChatBarPlus.Moved(camera, glyph(0), ChatBarPlus.label(name), null));
+                }
+            }
+            boolean vi = Locale.getDefault().getLanguage().equals("vi");
+            items.add(new ChatBarPlus.Moved(actions, glyph(2), vi ? "Tùy chỉnh thanh nhập" : "Customize chat bar",
+                () -> pick(root, actions)));
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't build the + menu rows", error);
+        }
+        return items;
+    }
+
+    /** A grey icon for a row in the + menu, drawn here so no resource has to be added to Messenger's APK. */
+    private static Bitmap glyph(int kind) {
+        Bitmap picture = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Glyph glyph = new Glyph(kind, 0xFF8E8E93);
+        glyph.setBounds(6, 6, 90, 90);
+        glyph.draw(new Canvas(picture));
+        return picture;
+    }
+
+    /** Shows [sheet] as a bottom sheet that slides up over a dimmed chat. */
+    private static void slideUp(Dialog dialog, LinearLayout sheet) {
+        dialog.setContentView(sheet);
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setGravity(Gravity.BOTTOM);
+            window.setDimAmount(0.4f);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dialog.setOnShowListener(shownNow -> {
+            sheet.setTranslationY(dp(sheet, 400));
+            sheet.animate().translationY(0).setDuration(220).setInterpolator(new DecelerateInterpolator()).start();
+        });
+        dialog.show();
+    }
+
+    /** Same size as the buttons beside it, or 40 dp when none has been measured yet. */
+    private static int sizeOf(View view, List<View> buttons) {
+        for (View button : buttons) {
+            int side = Math.min(button.getWidth(), button.getHeight());
+            if (side > 0) return side;
+        }
+        return dp(view, FALLBACK_DP);
+    }
+
+    /** The colour Messenger draws its buttons in, read off one of them, or Messenger's blue. */
+    private static int colorOf(List<View> buttons) {
+        for (View button : buttons) {
+            if (button.getWidth() <= 0 || button.getHeight() <= 0) continue;
+            try {
+                Bitmap drawn = Bitmap.createBitmap(button.getWidth(), button.getHeight(), Bitmap.Config.ARGB_8888);
+                button.draw(new Canvas(drawn));
+                int found = 0;
+                for (int y = 0; y < drawn.getHeight() && found == 0; y++) {
+                    for (int x = 0; x < drawn.getWidth(); x++) {
+                        int pixel = drawn.getPixel(x, y);
+                        if (Color.alpha(pixel) > 200) { found = pixel; break; }
+                    }
+                }
+                drawn.recycle();
+                if (found != 0) return found | 0xFF000000;
+            } catch (RuntimeException | OutOfMemoryError unreadable) {
+                // A picture only the GPU can read: try the next button.
+            }
+        }
+        return 0xFF0866FF;
+    }
+
+    /** The sheet: one switch per named button, in Telegram's bottom sheet look, applied when Save is tapped. */
+    private static void pick(View root, ViewGroup actions) {
+        try {
+            Activity activity = MenuBlur.activity(root.getContext());
+            if (activity == null || activity.isFinishing()) return;
+            List<View> buttons = new ArrayList<>();
+            ChatBarPlus.buttonsIn(actions, buttons);
+            List<String> raw = new ArrayList<>();
+            List<View> shown = new ArrayList<>();
+            for (View button : buttons) {
+                String name = known.containsKey(button) ? known.get(button) : InvisibleButtons.nameOf(button);
+                if (name == null || raw.contains(name)) continue;
+                raw.add(name);
+                shown.add(button);
+            }
+            if (raw.isEmpty()) return;
+            Set<String> hidden = hidden();
+            boolean[] on = new boolean[raw.size()];
+            boolean vi = Locale.getDefault().getLanguage().equals("vi");
+            boolean night = (activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            int surface = night ? 0xFF212121 : 0xFFFFFFFF;
+            int primary = night ? 0xFFFFFFFF : 0xFF000000;
+            int secondary = 0xFF8E8E93;
+            int divider = night ? 0x1FFFFFFF : 0x14000000;
+
+            Dialog dialog = new Dialog(activity);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout sheet = new LinearLayout(activity);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPadding(0, dp(sheet, 8), 0, dp(sheet, 16));
+            GradientDrawable card = new GradientDrawable();
+            card.setColor(surface);
+            float top = dp(sheet, 16);
+            card.setCornerRadii(new float[] {top, top, top, top, 0, 0, 0, 0});
+            sheet.setBackground(card);
+
+            View handle = new View(activity);
+            GradientDrawable bar = new GradientDrawable();
+            bar.setColor(night ? 0x33FFFFFF : 0x22000000);
+            bar.setCornerRadius(dp(sheet, 2));
+            handle.setBackground(bar);
+            LinearLayout.LayoutParams handleSize = new LinearLayout.LayoutParams(dp(sheet, 36), dp(sheet, 4));
+            handleSize.gravity = Gravity.CENTER_HORIZONTAL;
+            sheet.addView(handle, handleSize);
+
+            TextView title = new TextView(activity);
+            title.setText(words(true));
+            title.setTextColor(primary);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            title.setPadding(dp(sheet, 20), dp(sheet, 16), dp(sheet, 20), dp(sheet, 2));
+            sheet.addView(title);
+            TextView hint = new TextView(activity);
+            hint.setText(vi ? "Chọn nút hiện trên thanh nhập" : "Choose which buttons show in the chat bar");
+            hint.setTextColor(secondary);
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            hint.setPadding(dp(sheet, 20), 0, dp(sheet, 20), dp(sheet, 8));
+            sheet.addView(hint);
+
+            List<TgSwitch> switches = new ArrayList<>();
+            for (int i = 0; i < raw.size(); i++) {
+                final int index = i;
+                on[i] = !hidden.contains(raw.get(i));
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(sheet, 20), 0, dp(sheet, 20), 0);
+                row.setClickable(true);
+                TypedValue ripple = new TypedValue();
+                if (activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true) && ripple.resourceId != 0) {
+                    row.setBackgroundResource(ripple.resourceId);
+                }
+                ImageView icon = new ImageView(activity);
+                Bitmap picture = icons.get(shown.get(i));
+                if (picture != null) {
+                    icon.setImageBitmap(picture);
+                    icon.setColorFilter(secondary, PorterDuff.Mode.SRC_IN);
+                }
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(dp(sheet, 24), dp(sheet, 24));
+                iconSize.rightMargin = dp(sheet, 20);
+                row.addView(icon, iconSize);
+                TextView label = new TextView(activity);
+                label.setText(ChatBarPlus.label(raw.get(i)));
+                label.setTextColor(primary);
+                label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                label.setSingleLine(true);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+                TgSwitch toggle = new TgSwitch(activity, on[i], night);
+                switches.add(toggle);
+                row.addView(toggle, new LinearLayout.LayoutParams(dp(sheet, 40), dp(sheet, 24)));
+                row.setOnClickListener(tapped -> {
+                    on[index] = !on[index];
+                    toggle.set(on[index]);
+                });
+                sheet.addView(row, new LinearLayout.LayoutParams(-1, dp(sheet, 52)));
+            }
+
+            boolean[] layoutOn = {layoutWanted()};
+            LinearLayout layoutRow = new LinearLayout(activity);
+            layoutRow.setOrientation(LinearLayout.HORIZONTAL);
+            layoutRow.setGravity(Gravity.CENTER_VERTICAL);
+            layoutRow.setPadding(dp(sheet, 20), 0, dp(sheet, 20), 0);
+            layoutRow.setClickable(true);
+            LinearLayout words = new LinearLayout(activity);
+            words.setOrientation(LinearLayout.VERTICAL);
+            TextView layoutTitle = new TextView(activity);
+            layoutTitle.setText(vi ? "Bố cục kiểu Telegram" : "Telegram layout");
+            layoutTitle.setTextColor(primary);
+            layoutTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            words.addView(layoutTitle);
+            TextView layoutNote = new TextView(activity);
+            layoutNote.setText(vi ? "Thử nghiệm: dời emoji, ghim và micrô" : "Experimental: moves emoji, paperclip and mic");
+            layoutNote.setTextColor(secondary);
+            layoutNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            words.addView(layoutNote);
+            layoutRow.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+            TgSwitch layoutToggle = new TgSwitch(activity, layoutOn[0], night);
+            layoutRow.addView(layoutToggle, new LinearLayout.LayoutParams(dp(sheet, 40), dp(sheet, 24)));
+            layoutRow.setOnClickListener(tapped -> {
+                layoutOn[0] = !layoutOn[0];
+                layoutToggle.set(layoutOn[0]);
+            });
+            sheet.addView(layoutRow, new LinearLayout.LayoutParams(-1, dp(sheet, 60)));
+
+            View line = new View(activity);
+            line.setBackgroundColor(divider);
+            LinearLayout.LayoutParams lineSize = new LinearLayout.LayoutParams(-1, 1);
+            lineSize.topMargin = dp(sheet, 8);
+            sheet.addView(line, lineSize);
+
+            TextView save = new TextView(activity);
+            save.setText(vi ? "Lưu" : "Save");
+            save.setTextColor(0xFFFFFFFF);
+            save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            save.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            save.setGravity(Gravity.CENTER);
+            GradientDrawable blue = new GradientDrawable();
+            blue.setColor(TELEGRAM_BLUE);
+            blue.setCornerRadius(dp(sheet, 8));
+            save.setBackground(blue);
+            save.setOnClickListener(tapped -> {
+                Set<String> now = hidden();
+                for (int i = 0; i < raw.size(); i++) {
+                    if (on[i]) now.remove(raw.get(i)); else now.add(raw.get(i));
+                }
+                save(now);
+                SharedPreferences prefs = Settings.preferences;
+                if (prefs != null) prefs.edit().putBoolean(LAYOUT, layoutOn[0]).apply();
+                dialog.dismiss();
+                look(root);
+            });
+            LinearLayout.LayoutParams saveSize = new LinearLayout.LayoutParams(-1, dp(sheet, 48));
+            saveSize.setMargins(dp(sheet, 16), dp(sheet, 12), dp(sheet, 16), 0);
+            sheet.addView(save, saveSize);
+
+            TextView all = new TextView(activity);
+            all.setText(vi ? "Hiện tất cả" : "Show all");
+            all.setTextColor(TELEGRAM_BLUE);
+            all.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            all.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            all.setGravity(Gravity.CENTER);
+            all.setOnClickListener(tapped -> {
+                save(new HashSet<>());
+                dialog.dismiss();
+                look(root);
+            });
+            sheet.addView(all, new LinearLayout.LayoutParams(-1, dp(sheet, 44)));
+
+            slideUp(dialog, sheet);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't open the chat bar customizer", error);
+        }
+    }
+
+    /** Telegram's switch: a thin rounded track with a larger round thumb that slides over. */
+    private static final class TgSwitch extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean night;
+        private float position;
+        private ValueAnimator slide;
+
+        TgSwitch(Context context, boolean checked, boolean night) {
+            super(context);
+            this.night = night;
+            position = checked ? 1f : 0f;
+            setClickable(false);
+        }
+
+        void set(boolean checked) {
+            if (slide != null) slide.cancel();
+            slide = ValueAnimator.ofFloat(position, checked ? 1f : 0f).setDuration(160);
+            slide.addUpdateListener(animation -> {
+                position = (float) animation.getAnimatedValue();
+                invalidate();
+            });
+            slide.start();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            float track = h * 0.58f, thumb = h * 0.42f;
+            int off = night ? 0xFF4A4A4F : 0xFFC7C7CC;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(blend(off, (TELEGRAM_BLUE & 0x00FFFFFF) | 0x80000000, position));
+            canvas.drawRoundRect(0, (h - track) / 2f, w, (h + track) / 2f, track / 2f, track / 2f, paint);
+            float cx = thumb + (w - 2 * thumb) * position;
+            paint.setColor(blend(night ? 0xFFB0B0B5 : 0xFFFFFFFF, TELEGRAM_BLUE, position));
+            canvas.drawCircle(cx, h / 2f, thumb, paint);
+        }
+
+        private static int blend(int from, int to, float t) {
+            return Color.argb(
+                (int) (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * t),
+                (int) (Color.red(from) + (Color.red(to) - Color.red(from)) * t),
+                (int) (Color.green(from) + (Color.green(to) - Color.green(from)) * t),
+                (int) (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t));
+        }
+    }
+
+    private static void save(Set<String> hidden) {
+        SharedPreferences prefs = Settings.preferences;
+        if (prefs != null) prefs.edit().putStringSet(HIDDEN, hidden).apply();
+    }
+
+    private static String words(boolean title) {
+        boolean vi = Locale.getDefault().getLanguage().equals("vi");
+        if (title) return vi ? "Tùy chỉnh thanh nhập" : "Customize chat bar";
+        return vi ? "Đính kèm ảnh. Nhấn giữ để tùy chỉnh." : "Attach photos. Press and hold to customize.";
+    }
+
+    private static int dp(View view, int value) {
+        return Math.round(value * view.getResources().getDisplayMetrics().density);
+    }
+
+    /** Icons for the + menu rows: 0 camera, 1 photo, 2 sliders. */
+    private static final class Glyph extends Drawable {
+        private final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Glyph(int kind, int color) {
+            this.kind = kind;
+            paint.setColor(color);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            float w = getBounds().width(), h = getBounds().height();
+            float x = getBounds().left, y = getBounds().top;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, w / 11f));
+            if (kind == 0) {
+                canvas.drawRoundRect(x + w * 0.04f, y + h * 0.24f, x + w * 0.96f, y + h * 0.86f, w * 0.14f, w * 0.14f, paint);
+                canvas.drawLine(x + w * 0.30f, y + h * 0.24f, x + w * 0.38f, y + h * 0.10f, paint);
+                canvas.drawLine(x + w * 0.38f, y + h * 0.10f, x + w * 0.62f, y + h * 0.10f, paint);
+                canvas.drawLine(x + w * 0.62f, y + h * 0.10f, x + w * 0.70f, y + h * 0.24f, paint);
+                canvas.drawCircle(x + w * 0.5f, y + h * 0.55f, w * 0.18f, paint);
+            } else if (kind == 1) {
+                canvas.drawRoundRect(x + w * 0.06f, y + h * 0.10f, x + w * 0.94f, y + h * 0.90f, w * 0.14f, w * 0.14f, paint);
+                canvas.drawLine(x + w * 0.06f, y + h * 0.74f, x + w * 0.36f, y + h * 0.46f, paint);
+                canvas.drawLine(x + w * 0.36f, y + h * 0.46f, x + w * 0.62f, y + h * 0.70f, paint);
+                canvas.drawLine(x + w * 0.62f, y + h * 0.70f, x + w * 0.74f, y + h * 0.58f, paint);
+                canvas.drawLine(x + w * 0.74f, y + h * 0.58f, x + w * 0.94f, y + h * 0.76f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(x + w * 0.70f, y + h * 0.30f, w * 0.07f, paint);
+            } else {
+                float[] ys = {0.22f, 0.50f, 0.78f};
+                float[] knobs = {0.68f, 0.32f, 0.58f};
+                for (int i = 0; i < 3; i++) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    canvas.drawLine(x + w * 0.04f, y + h * ys[i], x + w * 0.96f, y + h * ys[i], paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(x + w * knobs[i], y + h * ys[i], w * 0.11f, paint);
+                }
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** A paperclip, drawn here so no resource has to be added to Messenger's APK. */
+    private static final class Clip extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        Clip(int color) {
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            float w = getBounds().width(), h = getBounds().height();
+            float x = getBounds().left, y = getBounds().top;
+            paint.setStrokeWidth(Math.max(2f, w / 12f));
+            path.reset();
+            // Slanted like Telegram's: an outer loop, an inner loop and the free end.
+            path.moveTo(x + w * 0.70f, y + h * 0.30f);
+            path.lineTo(x + w * 0.38f, y + h * 0.62f);
+            path.cubicTo(x + w * 0.28f, y + h * 0.72f, x + w * 0.42f, y + h * 0.88f, x + w * 0.54f, y + h * 0.76f);
+            path.lineTo(x + w * 0.80f, y + h * 0.50f);
+            path.cubicTo(x + w * 0.98f, y + h * 0.32f, x + w * 0.68f, y + h * 0.02f, x + w * 0.48f, y + h * 0.22f);
+            path.lineTo(x + w * 0.20f, y + h * 0.50f);
+            path.cubicTo(x + w * 0.00f, y + h * 0.70f, x + w * 0.34f, y + h * 1.00f, x + w * 0.56f, y + h * 0.80f);
+            canvas.drawPath(path, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+}

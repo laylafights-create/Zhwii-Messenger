@@ -48,7 +48,7 @@ import java.util.WeakHashMap;
 public final class ChatBarPlus {
     static final String KEY = "chat_bar_plus";
     static final String ROWS = "chat_bar_plus_rows";
-    private static final String BAR = "ComposerBarLeftPrimaryButtonsView";
+    static final String BAR = "ComposerBarLeftPrimaryButtonsView";
     private static final String ACTIONS = "ComposerActionBar";
     private static final String BUTTON = "ComposerActionButton";
     /** How far the menu's bottom edge may sit from the chat bar and still be the menu + opened. */
@@ -99,14 +99,25 @@ public final class ChatBarPlus {
         return chat;
     }
 
-    /** A button taken off the bar and the picture of it its row shows. */
-    private static final class Moved {
+    /**
+     * A button taken off the bar and the picture of it its row shows. A row can also carry its own [title] and [action],
+     * for a row that is no button of Messenger's (the chat bar customizer).
+     */
+    static final class Moved {
         final View button;
         final Bitmap icon;
+        final String title;
+        final Runnable action;
 
         Moved(View button, Bitmap icon) {
+            this(button, icon, null, null);
+        }
+
+        Moved(View button, Bitmap icon, String title, Runnable action) {
             this.button = button;
             this.icon = icon;
+            this.title = title;
+            this.action = action;
         }
     }
 
@@ -158,6 +169,7 @@ public final class ChatBarPlus {
 
         /** Takes the buttons off the bar, again whenever Messenger shows them, or gives them back with the switch off. */
         void look() {
+            ChatBarCustom.look(root);
             try {
                 if (!Settings.wouldUse(KEY)) {
                     giveBack();
@@ -201,8 +213,13 @@ public final class ChatBarPlus {
         /** Finds the menu + just opened among the app's windows and adds the rows. */
         void findMenu() {
             try {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || moved.isEmpty() || bar == null
-                    || !bar.isAttachedToWindow() || !Settings.wouldUse(KEY)) return;
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+                boolean plus = Settings.wouldUse(KEY);
+                // With the + menu switch off, the chat bar customizer may still have rows of its own for the menu.
+                List<Moved> items = plus ? moved : ChatBarCustom.menuItems(root);
+                if (items.isEmpty()) return;
+                if (!plus && (bar == null || !bar.isAttachedToWindow())) bar = named(root, BAR);
+                if (bar == null || !bar.isAttachedToWindow()) return;
                 for (View window : WindowInspector.getGlobalWindowViews()) {
                     if (window == null || !InvisibleButtons.isMenu(window) || InvisibleButtons.ours(window.getContext())) continue;
                     if (window.getHeight() == 0 && listIn(window) != null) {
@@ -210,7 +227,7 @@ public final class ChatBarPlus {
                         continue;
                     }
                     if (!isPlusMenu(window)) continue;
-                    addRows(window);
+                    addRows(window, items);
                     return;
                 }
             } catch (Throwable error) {
@@ -240,7 +257,7 @@ public final class ChatBarPlus {
                 && menuAt[0] < barAt[0] + bar.getWidth();
         }
 
-        private void addRows(View window) {
+        private void addRows(View window, List<Moved> items) {
             View list = listIn(window);
             View holder = list;
             ViewParent up = list.getParent();
@@ -270,8 +287,8 @@ public final class ChatBarPlus {
             rows.setOrientation(LinearLayout.VERTICAL);
             rows.setTag(ROWS);
             int count = 0;
-            for (Moved item : moved) {
-                String name = InvisibleButtons.nameOf(item.button);
+            for (Moved item : items) {
+                String name = item.title != null ? item.title : InvisibleButtons.nameOf(item.button);
                 if (name == null) continue;
                 rows.addView(row(window, item, label(name), height, color), new LinearLayout.LayoutParams(-1, height));
                 count++;
@@ -310,10 +327,11 @@ public final class ChatBarPlus {
             title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             View button = item.button;
+            Runnable action = item.action;
             row.setOnClickListener(tapped -> {
                 close(window);
                 // After the menu has gone, so whatever the button opens isn't closed along with it.
-                root.post(button::performClick);
+                root.post(action != null ? action : button::performClick);
             });
             return row;
         }
@@ -373,7 +391,7 @@ public final class ChatBarPlus {
     }
 
     /** What the button drew, cut to the drawing itself, or null when it can't be read here. */
-    private static Bitmap iconOf(View button) {
+    static Bitmap iconOf(View button) {
         int width = button.getWidth();
         int height = button.getHeight();
         if (width <= 0 || height <= 0) return null;
@@ -427,7 +445,7 @@ public final class ChatBarPlus {
     }
 
     /** The camera, gallery and microphone bar in the + bar's own row, so another composer in the chat is left alone. */
-    private static ViewGroup actionsBeside(ViewGroup bar) {
+    static ViewGroup actionsBeside(ViewGroup bar) {
         ViewParent row = bar.getParent();
         if (!(row instanceof ViewGroup)) return null;
         ViewGroup group = (ViewGroup) row;
@@ -441,7 +459,7 @@ public final class ChatBarPlus {
     }
 
     /** The buttons under [group] in order, wherever Messenger's stubs put them, and nothing inside a button. */
-    private static void buttonsIn(ViewGroup group, List<View> found) {
+    static void buttonsIn(ViewGroup group, List<View> found) {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (isButton(child)) found.add(child);
@@ -449,7 +467,7 @@ public final class ChatBarPlus {
         }
     }
 
-    private static ViewGroup named(View view, String name) {
+    static ViewGroup named(View view, String name) {
         if (!(view instanceof ViewGroup) || ChatJump.isList(view.getClass())) return null;
         ViewGroup group = (ViewGroup) view;
         if (name.equals(group.getClass().getSimpleName())) return group;
