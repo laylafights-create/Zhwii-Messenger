@@ -80,7 +80,13 @@ public final class ChatBarCustom {
         try {
             ViewGroup bar = ChatBarPlus.named(root, ChatBarPlus.BAR);
             ViewGroup actions = bar == null ? null : ChatBarPlus.actionsBeside(bar);
-            if (actions == null) return;
+            if (actions == null) {
+                // Messenger 588 draws the bar in Litho, so none of the named views above exist there.
+                boolean on = Settings.wouldUse(KEY);
+                dropQuickEmoji(root, on);
+                drawIcons(root, on);
+                return;
+            }
             if (!active()) {
                 giveBack(actions);
                 removeButton(actions);
@@ -126,6 +132,193 @@ public final class ChatBarCustom {
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't customize the chat bar", error);
         }
+    }
+
+    /**
+     * The round quick-emoji button (the chat's emoji, where Like used to be) beside the message box, on 588 where the bar's
+     * views have no names to find it by. It is taken for the right-most button level with the message box, past the
+     * box's right edge, and only while the box is empty and another button sits to its left (the mic), so it is never
+     * the Send button that replaces the mic once there's something to send. It is made invisible, which also stops its tap,
+     * again on every layout since Litho puts its own state back. Switching the control off gives it back. Never throws.
+     */
+    private static void dropQuickEmoji(View root, boolean on) {
+        try {
+            for (View old : new ArrayList<>(quickHidden.keySet())) {
+                Integer was = quickHidden.get(old);
+                if (!on || was == null || !isTheQuickEmoji(root, old)) {
+                    quickHidden.remove(old);
+                    if (was != null && old.getVisibility() == View.INVISIBLE) old.setVisibility(was);
+                }
+            }
+            if (!on) return;
+            EditText field = firstEdit(root, null);
+            if (field == null || field.getWidth() <= 0 || field.getText().length() > 0) return;
+            View found = quickEmojiBeside(root, field);
+            if (found == null) return;
+            if (!quickHidden.containsKey(found)) quickHidden.put(found, found.getVisibility());
+            if (found.getVisibility() != View.INVISIBLE) found.setVisibility(View.INVISIBLE);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't remove the quick emoji button", error);
+        }
+    }
+
+    /** An icon this control drew over a button: the button's own alpha, the view that holds the drawing and the drawing. */
+    private static final class Painted {
+        final float alpha;
+        final ViewGroup holder;
+        final BarIcon icon;
+
+        Painted(float alpha, ViewGroup holder, BarIcon icon) {
+            this.alpha = alpha;
+            this.holder = holder;
+            this.icon = icon;
+        }
+    }
+
+    private static final Map<View, Painted> painted = new WeakHashMap<>();
+
+    /**
+     * Redraws the bar's icons in Telegram's thin round line style on 588, where they are Litho's own drawings. Each button
+     * keeps its place, size and tap, so only its drawing changes: Messenger's is made fully transparent and ours is drawn
+     * over it in the view that holds the button. Buttons are read left to right, level with the message box: the first is
+     * +, and from the right the mic (Send while there's text), the gallery, drawn as a paperclip since it opens the photos,
+     * and the emoji button. With too few buttons nothing is drawn. Never throws.
+     */
+    private static void drawIcons(View root, boolean on) {
+        try {
+            EditText field = on ? firstEdit(root, null) : null;
+            List<View> level = new ArrayList<>();
+            boolean typing = false;
+            if (field != null && field.getWidth() > 0) {
+                typing = field.getText().length() > 0;
+                int[] at = new int[2];
+                field.getLocationOnScreen(at);
+                collectSmall(root, at[1], at[1] + field.getHeight(), dp(root, 64), level);
+            }
+            java.util.Collections.sort(level, (a, b) -> {
+                int[] pa = new int[2], pb = new int[2];
+                a.getLocationOnScreen(pa);
+                b.getLocationOnScreen(pb);
+                return Integer.compare(pa[0], pb[0]);
+            });
+            Map<View, Integer> wanted = new java.util.LinkedHashMap<>();
+            int n = level.size();
+            if (n >= 4 || (typing && n >= 2)) {
+                wanted.put(level.get(0), BarIcon.PLUS);
+                if (typing) {
+                    wanted.put(level.get(n - 1), BarIcon.SEND);
+                } else {
+                    wanted.put(level.get(n - 1), BarIcon.MIC);
+                    wanted.put(level.get(n - 2), BarIcon.CLIP);
+                    wanted.put(level.get(n - 3), BarIcon.SMILE);
+                }
+            }
+            for (View old : new ArrayList<>(painted.keySet())) {
+                Integer kind = wanted.get(old);
+                Painted was = painted.get(old);
+                if (kind == null || was == null || was.icon.kind != kind || was.holder != old.getParent()) {
+                    painted.remove(old);
+                    if (was != null) {
+                        was.holder.getOverlay().remove(was.icon);
+                        if (old.getAlpha() == 0f) old.setAlpha(was.alpha);
+                    }
+                }
+            }
+            int night = root.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            int grey = night == android.content.res.Configuration.UI_MODE_NIGHT_YES ? 0xFFB0B0B5 : 0xFF8E8E93;
+            for (Map.Entry<View, Integer> entry : wanted.entrySet()) {
+                View button = entry.getKey();
+                if (!(button.getParent() instanceof ViewGroup)) continue;
+                ViewGroup holder = (ViewGroup) button.getParent();
+                Painted had = painted.get(button);
+                if (had == null) {
+                    BarIcon icon = new BarIcon(entry.getValue(), grey);
+                    had = new Painted(button.getAlpha(), holder, icon);
+                    painted.put(button, had);
+                    holder.getOverlay().add(icon);
+                }
+                int size = dp(root, entry.getValue() == BarIcon.SEND ? 34 : 24);
+                int cx = (button.getLeft() + button.getRight()) / 2 + Math.round(button.getTranslationX());
+                int cy = (button.getTop() + button.getBottom()) / 2 + Math.round(button.getTranslationY());
+                had.icon.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+                if (button.getAlpha() != 0f) button.setAlpha(0f);
+            }
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't redraw the chat bar icons", error);
+        }
+    }
+
+    /** Clickable views no bigger than [max] and about square, level with the message box, other than ones removed. */
+    private static void collectSmall(View view, int top, int bottom, int max, List<View> into) {
+        if (view.getVisibility() != View.VISIBLE || ChatJump.isList(view.getClass())) return;
+        if (view.isClickable() && !(view instanceof EditText) && !quickHidden.containsKey(view)) {
+            int w = view.getWidth(), h = view.getHeight();
+            int[] at = new int[2];
+            view.getLocationOnScreen(at);
+            int middle = at[1] + h / 2;
+            if (w > 0 && h > 0 && w <= max && h <= max && Math.abs(w - h) * 2 <= Math.max(w, h)
+                && middle >= top && middle <= bottom) {
+                into.add(view);
+                return; // Nothing inside a button is another button.
+            }
+        }
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) collectSmall(group.getChildAt(i), top, bottom, max, into);
+    }
+
+    /** Buttons this control made invisible, with the visibility each had. */
+    private static final Map<View, Integer> quickHidden = new WeakHashMap<>();
+
+    private static boolean isTheQuickEmoji(View root, View view) {
+        EditText field = firstEdit(root, null);
+        return field != null && field.getText().length() == 0 && view.isAttachedToWindow();
+    }
+
+    /** The right-most clickable view level with [field] and past its right edge, when another one stands left of it. */
+    private static View quickEmojiBeside(View root, EditText field) {
+        int[] at = new int[2];
+        field.getLocationOnScreen(at);
+        int top = at[1];
+        int bottom = at[1] + field.getHeight();
+        int right = at[0] + field.getWidth();
+        List<View> level = new ArrayList<>();
+        collectClickable(root, top, bottom, right, level);
+        View best = null;
+        int bestRight = Integer.MIN_VALUE;
+        int others = 0;
+        int[] where = new int[2];
+        for (View view : level) {
+            view.getLocationOnScreen(where);
+            int edge = where[0] + view.getWidth();
+            if (edge > bestRight) {
+                if (best != null) others++;
+                best = view;
+                bestRight = edge;
+            } else {
+                others++;
+            }
+        }
+        if (best == null || others < 1) return null;
+        // Round, like the button is: about as wide as it is tall.
+        int w = best.getWidth(), h = best.getHeight();
+        return Math.abs(w - h) * 4 <= Math.max(w, h) ? best : null;
+    }
+
+    private static void collectClickable(View view, int top, int bottom, int right, List<View> into) {
+        if (view.getVisibility() == View.GONE || ChatJump.isList(view.getClass())) return;
+        if (view.isClickable() && view.getWidth() > 0 && view.getHeight() > 0 && !(view instanceof EditText)) {
+            int[] at = new int[2];
+            view.getLocationOnScreen(at);
+            int middle = at[1] + view.getHeight() / 2;
+            if (middle >= top && middle <= bottom && at[0] + view.getWidth() / 2 > right - view.getWidth()
+                && (view.getVisibility() == View.VISIBLE || quickHidden.containsKey(view))) {
+                into.add(view);
+            }
+        }
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) collectClickable(group.getChildAt(i), top, bottom, right, into);
     }
 
     static boolean layoutWanted() {
@@ -687,6 +880,70 @@ public final class ChatBarCustom {
                     paint.setStyle(Paint.Style.FILL);
                     canvas.drawCircle(x + w * knobs[i], y + h * ys[i], w * 0.11f, paint);
                 }
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** The chat bar's icons in Telegram's thin line style: +, smile, paperclip, mic and the blue Send circle with a paper plane. */
+    private static final class BarIcon extends Drawable {
+        static final int PLUS = 0, SMILE = 1, CLIP = 2, MIC = 3, SEND = 4;
+        final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Clip clip;
+
+        BarIcon(int kind, int color) {
+            this.kind = kind;
+            paint.setColor(color);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            clip = new Clip(color);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            float w = getBounds().width(), h = getBounds().height();
+            float x = getBounds().left, y = getBounds().top;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, w / 12f));
+            if (kind == PLUS) {
+                canvas.drawLine(x + w * 0.12f, y + h * 0.5f, x + w * 0.88f, y + h * 0.5f, paint);
+                canvas.drawLine(x + w * 0.5f, y + h * 0.12f, x + w * 0.5f, y + h * 0.88f, paint);
+            } else if (kind == SMILE) {
+                canvas.drawCircle(x + w * 0.5f, y + h * 0.5f, w * 0.44f, paint);
+                canvas.drawArc(new android.graphics.RectF(x + w * 0.26f, y + h * 0.28f, x + w * 0.74f, y + h * 0.76f),
+                    20f, 140f, false, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(x + w * 0.37f, y + h * 0.38f, w * 0.045f, paint);
+                canvas.drawCircle(x + w * 0.63f, y + h * 0.38f, w * 0.045f, paint);
+            } else if (kind == CLIP) {
+                clip.setBounds(getBounds());
+                clip.draw(canvas);
+            } else if (kind == MIC) {
+                canvas.drawRoundRect(x + w * 0.36f, y + h * 0.06f, x + w * 0.64f, y + h * 0.58f, w * 0.14f, w * 0.14f, paint);
+                canvas.drawArc(new android.graphics.RectF(x + w * 0.20f, y + h * 0.28f, x + w * 0.80f, y + h * 0.78f),
+                    0f, 180f, false, paint);
+                canvas.drawLine(x + w * 0.5f, y + h * 0.78f, x + w * 0.5f, y + h * 0.94f, paint);
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(TELEGRAM_BLUE);
+                canvas.drawCircle(x + w * 0.5f, y + h * 0.5f, w * 0.5f, paint);
+                // A paper plane like Telegram's: a white body with its fold drawn back in the circle's blue.
+                Path plane = new Path();
+                plane.moveTo(x + w * 0.22f, y + h * 0.48f);
+                plane.lineTo(x + w * 0.80f, y + h * 0.22f);
+                plane.lineTo(x + w * 0.60f, y + h * 0.78f);
+                plane.lineTo(x + w * 0.46f, y + h * 0.57f);
+                plane.close();
+                paint.setColor(Color.WHITE);
+                paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                paint.setStrokeWidth(Math.max(1f, w / 22f));
+                canvas.drawPath(plane, paint);
+                paint.setColor(TELEGRAM_BLUE);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(x + w * 0.46f, y + h * 0.57f, x + w * 0.80f, y + h * 0.22f, paint);
             }
         }
 
