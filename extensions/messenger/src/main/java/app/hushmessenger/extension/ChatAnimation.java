@@ -39,6 +39,8 @@ public final class ChatAnimation {
     static final int SWITCH_FADE = android.R.anim.fade_in;
     /** Chats this slid in. Only those slide back out, so chat heads, bubbles and restored chats keep their own. */
     static final Map<Object, Boolean> slidIn = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Chats whose entrance was already started, so a chat that animates again doesn't repeat it. */
+    static final Map<Object, Boolean> revealedChats = Collections.synchronizedMap(new WeakHashMap<>());
     static volatile long slidOutAt = Long.MIN_VALUE / 2;
     /** When a chat last faded in over another one. */
     static volatile long switchedAt = Long.MIN_VALUE / 2;
@@ -61,10 +63,10 @@ public final class ChatAnimation {
     /** Messenger gives a chat it opens from the inbox, search or a notification an entrance. Restored ones get none. */
     static Animation open(Object chat, int nextAnim) {
         if (nextAnim == SWITCH_FADE) switchedAt = SystemClock.uptimeMillis();
-        if (nextAnim == 0 || nextAnim == SWITCH_FADE) return null;
-        // The header and messages come in one by one, with or without the slide (ChatReveal).
-        ChatReveal.start(viewOf(chat));
-        if (!on()) return null;
+        // The header and messages come in one by one, with or without the slide, and whichever animation Messenger
+        // gave the chat (a chat opened from the inbox often gets only a fade, or none). Once per chat (ChatReveal).
+        if (revealedChats.put(chat, Boolean.TRUE) == null) ChatReveal.start(viewOf(chat));
+        if (nextAnim == 0 || nextAnim == SWITCH_FADE || !on()) return null;
         slidIn.put(chat, Boolean.TRUE);
         // The inbox can draw its first held frame before the chat draws its first one.
         slidingInUntil = SystemClock.uptimeMillis() + PENDING;

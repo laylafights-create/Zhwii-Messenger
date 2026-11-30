@@ -504,13 +504,13 @@ public final class TextAnimation {
             float half = widthSteps() * 0.25f * density;
             float halfWide = half, halfTall = cursorHeight / 2f;
             float centerX = cursorX, centerY = cursorY + halfTall;
+            // Only a slight stretch along the way it goes, and never shorter or fatter, so typing and deleting keep the
+            // thickness that was picked.
             if (Math.abs(dx) >= Math.abs(dy)) {
-                halfWide = half + 14f * density * travel;
-                halfTall = Math.max(half, halfTall * (1f - 0.45f * travel));
+                halfWide = half + Math.min(4f * density, 1.5f * half) * travel;
                 centerX += dx * 0.15f;
             } else {
-                halfTall += 8f * density * travel;
-                halfWide = half * (1f - 0.25f * travel);
+                halfTall += 4f * density * travel;
                 centerY += dy * 0.15f;
             }
             pill.set(centerX - halfWide, centerY - halfTall, centerX + halfWide, centerY + halfTall);

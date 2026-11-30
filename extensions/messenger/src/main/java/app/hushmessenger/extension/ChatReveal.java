@@ -26,12 +26,12 @@ import java.util.List;
 public final class ChatReveal {
     /** Its own switch, so the entrance works with or without the slide. It needs the chat hooks of Slide chats. */
     public static final String KEY = "chat_reveal";
-    static final long REVEAL_MS = 320;
+    static final long REVEAL_MS = 380;
     /** Between one message starting and the next, and between one header item and the next. */
-    static final long ROW_STEP_MS = 70;
-    static final long HEADER_STEP_MS = 55;
+    static final long ROW_STEP_MS = 100;
+    static final long HEADER_STEP_MS = 95;
     /** The header goes first; the first message starts this long after the first header item. */
-    static final long ROWS_AFTER_MS = 90;
+    static final long ROWS_AFTER_MS = 190;
     /** Only the newest messages shown take part, so a full screen of them doesn't take a second to appear. */
     static final int MAX_ROWS = 8;
     static final int MAX_HEADER = 4;
@@ -41,6 +41,8 @@ public final class ChatReveal {
     static final float ROW_SCALE = 0.94f;
     static final float HEADER_SCALE = 0.85f;
     static final float BLUR_DP = 6f;
+    /** The header items come in a little soft too, but less than the messages. */
+    static final float HEADER_BLUR_DP = 3f;
     /** Header items are only looked for this far down, and nothing thinner than this counts as one. */
     static final float HEADER_REACH_DP = 160f;
     static final float HEADER_MIN_DP = 12f;
@@ -83,7 +85,7 @@ public final class ChatReveal {
                 if (rows.isEmpty() && now - firstLook < WAIT_MS) return true;
                 ViewTreeObserver observer = root.getViewTreeObserver();
                 if (observer.isAlive()) observer.removeOnPreDrawListener(this);
-                if (!rows.isEmpty() || list != null) reveal(root, list, rows);
+                reveal(root, list, rows);
             } catch (RuntimeException error) {
                 ViewTreeObserver observer = root.getViewTreeObserver();
                 if (observer.isAlive()) observer.removeOnPreDrawListener(this);
@@ -156,12 +158,12 @@ public final class ChatReveal {
         long delay = 0;
         List<View> header = headerOf(root, list);
         for (View item : header) {
-            play(item, delay, HEADER_SCALE, 0f, false);
+            play(item, delay, HEADER_SCALE, 0f, HEADER_BLUR_DP);
             delay += HEADER_STEP_MS;
         }
         delay = header.isEmpty() ? 0 : ROWS_AFTER_MS;
         for (View row : rows) {
-            play(row, delay, ROW_SCALE, ROW_DROP_DP, true);
+            play(row, delay, ROW_SCALE, ROW_DROP_DP, BLUR_DP);
             delay += ROW_STEP_MS;
         }
     }
@@ -190,11 +192,11 @@ public final class ChatReveal {
     }
 
     /** Starts [view] hidden, small and soft, and brings it to how it was after [delay] ms. */
-    static void play(View view, long delay, float scale, float dropDp, boolean blur) {
+    static void play(View view, long delay, float scale, float dropDp, float blurDp) {
         float density = view.getResources().getDisplayMetrics().density;
         Rest rest = new Rest(view);
         float drop = dropDp * density;
-        float blurPx = blur && Build.VERSION.SDK_INT >= 31 ? BLUR_DP * density : 0f;
+        float blurPx = blurDp > 0f && Build.VERSION.SDK_INT >= 31 ? blurDp * density : 0f;
         // The first frame is drawn before the animator's own first value, so the start is set here.
         begin(view, rest, scale, drop, blurPx);
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
