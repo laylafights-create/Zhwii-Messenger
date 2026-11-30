@@ -78,15 +78,18 @@ public final class ChatBarCustom {
     /** Called from {@link ChatBarPlus} on every layout of a chat. Never throws. */
     static void look(View root) {
         try {
-            ViewGroup bar = ChatBarPlus.named(root, ChatBarPlus.BAR);
+            // Every layout of the chat asks, so a bar that wasn't there is looked for again only every two seconds.
+            long now = android.os.SystemClock.uptimeMillis();
+            Long missed = barMiss.get(root);
+            ViewGroup bar = missed != null && now - missed < 2000 ? null : ChatBarPlus.named(root, ChatBarPlus.BAR);
+            if (bar == null && (missed == null || now - missed >= 2000)) barMiss.put(root, now);
             ViewGroup actions = bar == null ? null : ChatBarPlus.actionsBeside(bar);
             if (actions == null) {
                 // Messenger 588 draws the bar in Litho, so none of the named views above exist there.
-                boolean on = Settings.wouldUse(KEY);
-                dropQuickEmoji(root, on);
-                drawIcons(root, on);
+                lithoBar(root, now);
                 return;
             }
+            barMiss.remove(root);
             if (!active()) {
                 giveBack(actions);
                 removeButton(actions);
@@ -134,6 +137,85 @@ public final class ChatBarCustom {
         }
     }
 
+    /** When each chat last had no named bar, so the walk for one isn't repeated on every layout. */
+    private static final Map<View, Long> barMiss = new WeakHashMap<>();
+
+    /** What the last full pass on a chat saw, to tell when another one is needed. */
+    private static final class Lithos {
+        EditText field;
+        boolean on, typing;
+        int w, h;
+        long at, fieldAt;
+    }
+
+    private static final Map<View, Lithos> lithos = new WeakHashMap<>();
+
+    /**
+     * Messenger 588's bar. Chats lay out many times a second, so the views are only searched again when the message box
+     * changed size, its words went empty or filled, the switch moved, or 300 ms have passed. Between those, the cheap part
+     * runs: Litho can put an alpha or a visibility back at any layout, so those are set again and the icons follow their
+     * buttons. Never throws.
+     */
+    private static void lithoBar(View root, long now) {
+        boolean on = Settings.wouldUse(KEY);
+        Lithos s = lithos.get(root);
+        if (s == null) {
+            s = new Lithos();
+            lithos.put(root, s);
+        }
+        if (s.field == null || !s.field.isAttachedToWindow()) {
+            s.field = null;
+            if (on && now - s.fieldAt >= 500) {
+                s.field = firstEdit(root, null);
+                s.fieldAt = now;
+            }
+        }
+        EditText field = s.field;
+        boolean typing = field != null && field.length() > 0;
+        int w = field == null ? 0 : field.getWidth();
+        int h = field == null ? 0 : field.getHeight();
+        if (on == s.on && typing == s.typing && w == s.w && h == s.h && now - s.at < 300) {
+            refreshPainted();
+            return;
+        }
+        s.on = on;
+        s.typing = typing;
+        s.w = w;
+        s.h = h;
+        s.at = now;
+        dropQuickEmoji(root, on, field);
+        drawIcons(root, on, field);
+    }
+
+    /** The cheap part of a layout: what Litho may have put back, set again, and the icons moved onto their buttons. */
+    private static void refreshPainted() {
+        try {
+            for (Map.Entry<View, Painted> entry : painted.entrySet()) {
+                View button = entry.getKey();
+                if (button.getAlpha() != 0f) button.setAlpha(0f);
+                place(entry.getValue());
+            }
+            for (View quick : quickHidden.keySet()) if (quick.getVisibility() != View.INVISIBLE) quick.setVisibility(View.INVISIBLE);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't redraw the chat bar icons", error);
+        }
+    }
+
+    /** Puts [p]'s icon on its button, or one width to the right of the + for the emoji button. Redraws only if it moved. */
+    private static void place(Painted p) {
+        View anchor = p.anchor;
+        int size = dp(anchor, p.icon.kind == BarIcon.SEND ? 34 : 24);
+        int cx = (anchor.getLeft() + anchor.getRight()) / 2 + Math.round(anchor.getTranslationX())
+            + (p.moved ? anchor.getWidth() : 0);
+        int cy = (anchor.getTop() + anchor.getBottom()) / 2 + Math.round(anchor.getTranslationY());
+        int l = cx - size / 2, t = cy - size / 2, r = cx + size / 2, b = cy + size / 2;
+        android.graphics.Rect now = p.icon.getBounds();
+        if (now.left != l || now.top != t || now.right != r || now.bottom != b) {
+            p.icon.setBounds(l, t, r, b);
+            p.icon.invalidateSelf();
+        }
+    }
+
     /**
      * The round quick-emoji button (the chat's emoji, where Like used to be) beside the message box, on 588 where the bar's
      * views have no names to find it by. It is taken for the right-most button level with the message box, past the
@@ -141,22 +223,31 @@ public final class ChatBarCustom {
      * the Send button that replaces the mic once there's something to send. It is made invisible, which also stops its tap,
      * again on every layout since Litho puts its own state back. Switching the control off gives it back. Never throws.
      */
-    private static void dropQuickEmoji(View root, boolean on) {
+    private static void dropQuickEmoji(View root, boolean on, EditText field) {
         try {
             for (View old : new ArrayList<>(quickHidden.keySet())) {
                 Integer was = quickHidden.get(old);
-                if (!on || was == null || !isTheQuickEmoji(root, old)) {
+                if (!on || was == null || !isTheQuickEmoji(field, old)) {
                     quickHidden.remove(old);
                     if (was != null && old.getVisibility() == View.INVISIBLE) old.setVisibility(was);
                 }
             }
-            if (!on) return;
-            EditText field = firstEdit(root, null);
-            if (field == null || field.getWidth() <= 0 || field.getText().length() > 0) return;
+            if (!on) {
+                releaseClips();
+                return;
+            }
+            if (field == null || field.getWidth() <= 0 || field.length() > 0) {
+                releaseClips();
+                return;
+            }
             View found = quickEmojiBeside(root, field);
-            if (found == null) return;
+            if (found == null) {
+                releaseClips();
+                return;
+            }
             if (!quickHidden.containsKey(found)) quickHidden.put(found, found.getVisibility());
             if (found.getVisibility() != View.INVISIBLE) found.setVisibility(View.INVISIBLE);
+            cutCircle(found, field);
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't remove the quick emoji button", error);
         }
@@ -167,11 +258,16 @@ public final class ChatBarCustom {
         final float alpha;
         final ViewGroup holder;
         final BarIcon icon;
+        /** The button whose place the icon follows, and whether it sits one width to the right of it. */
+        View anchor;
+        boolean moved;
 
-        Painted(float alpha, ViewGroup holder, BarIcon icon) {
+        Painted(float alpha, ViewGroup holder, BarIcon icon, View anchor, boolean moved) {
             this.alpha = alpha;
             this.holder = holder;
             this.icon = icon;
+            this.anchor = anchor;
+            this.moved = moved;
         }
     }
 
@@ -184,16 +280,18 @@ public final class ChatBarCustom {
      * +, and from the right the mic (Send while there's text), the gallery, drawn as a paperclip since it opens the photos,
      * and the emoji button. With too few buttons nothing is drawn. Never throws.
      */
-    private static void drawIcons(View root, boolean on) {
+    private static void drawIcons(View root, boolean on, EditText known) {
         try {
-            EditText field = on ? firstEdit(root, null) : null;
+            EditText field = on ? known : null;
             List<View> level = new ArrayList<>();
             boolean typing = false;
             if (field != null && field.getWidth() > 0) {
                 typing = field.getText().length() > 0;
                 int[] at = new int[2];
                 field.getLocationOnScreen(at);
-                collectSmall(root, at[1], at[1] + field.getHeight(), dp(root, 64), level);
+                // While typing, Messenger lays the bar out in two rows: the words above and the buttons in a row under them.
+                int below = typing ? dp(root, 80) : 0;
+                collectSmall(root, at[1], at[1] + field.getHeight() + below, dp(root, 64), level);
             }
             java.util.Collections.sort(level, (a, b) -> {
                 int[] pa = new int[2], pb = new int[2];
@@ -203,10 +301,13 @@ public final class ChatBarCustom {
             });
             Map<View, Integer> wanted = new java.util.LinkedHashMap<>();
             int n = level.size();
+            View plusButton = n >= 2 ? level.get(0) : null;
             if (n >= 4 || (typing && n >= 2)) {
                 wanted.put(level.get(0), BarIcon.PLUS);
                 if (typing) {
                     wanted.put(level.get(n - 1), BarIcon.SEND);
+                    if (n >= 3) wanted.put(level.get(n - 2), BarIcon.CLIP);
+                    if (n >= 4) wanted.put(level.get(n - 3), BarIcon.SEARCH);
                 } else {
                     wanted.put(level.get(n - 1), BarIcon.MIC);
                     wanted.put(level.get(n - 2), BarIcon.CLIP);
@@ -216,35 +317,106 @@ public final class ChatBarCustom {
             for (View old : new ArrayList<>(painted.keySet())) {
                 Integer kind = wanted.get(old);
                 Painted was = painted.get(old);
-                if (kind == null || was == null || was.icon.kind != kind || was.holder != old.getParent()) {
+                View expected = kind != null && kind == BarIcon.SMILE && plusButton != null ? plusButton : old;
+                if (kind == null || was == null || was.icon.kind != kind || was.holder != expected.getParent()) {
                     painted.remove(old);
                     if (was != null) {
                         was.holder.getOverlay().remove(was.icon);
                         if (old.getAlpha() == 0f) old.setAlpha(was.alpha);
                     }
+                    Boolean clickable = clickRestore.remove(old);
+                    if (clickable != null) old.setClickable(clickable);
                 }
             }
             int night = root.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
             int grey = night == android.content.res.Configuration.UI_MODE_NIGHT_YES ? 0xFFB0B0B5 : 0xFF8E8E93;
             for (Map.Entry<View, Integer> entry : wanted.entrySet()) {
                 View button = entry.getKey();
-                if (!(button.getParent() instanceof ViewGroup)) continue;
-                ViewGroup holder = (ViewGroup) button.getParent();
+                // The emoji button is drawn right after the +, where Telegram has it, and its old place is left empty.
+                boolean moved = entry.getValue() == BarIcon.SMILE && plusButton != null;
+                View anchor = moved ? plusButton : button;
+                if (!(anchor.getParent() instanceof ViewGroup)) continue;
+                ViewGroup holder = (ViewGroup) anchor.getParent();
                 Painted had = painted.get(button);
                 if (had == null) {
                     BarIcon icon = new BarIcon(entry.getValue(), grey);
-                    had = new Painted(button.getAlpha(), holder, icon);
+                    had = new Painted(button.getAlpha(), holder, icon, anchor, moved);
                     painted.put(button, had);
                     holder.getOverlay().add(icon);
                 }
-                int size = dp(root, entry.getValue() == BarIcon.SEND ? 34 : 24);
-                int cx = (button.getLeft() + button.getRight()) / 2 + Math.round(button.getTranslationX());
-                int cy = (button.getTop() + button.getBottom()) / 2 + Math.round(button.getTranslationY());
-                had.icon.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+                had.anchor = anchor;
+                had.moved = moved;
+                place(had);
                 if (button.getAlpha() != 0f) button.setAlpha(0f);
+                if (moved) {
+                    // Its own place no longer answers a tap, so a tap there falls through to the message box.
+                    if (!clickRestore.containsKey(button)) clickRestore.put(button, button.isClickable());
+                    if (button.isClickable()) button.setClickable(false);
+                }
             }
+            View emojiView = null;
+            for (Map.Entry<View, Integer> entry : wanted.entrySet()) {
+                if (entry.getValue() == BarIcon.SMILE && painted.containsKey(entry.getKey())) emojiView = entry.getKey();
+            }
+            if (emojiView != null && plusButton != null && field != null && !typing) shiftField(field, plusButton, emojiView);
+            else unshiftField();
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't redraw the chat bar icons", error);
+        }
+    }
+
+    private static final Map<View, Boolean> clickRestore = new WeakHashMap<>();
+    /** The message boxes moved over for the emoji button, with the padding each had. */
+    private static final Map<EditText, Integer> fieldBase = new WeakHashMap<>();
+
+    /** Moves the box's words one button width to the right, past the emoji button now drawn after the +, and routes its tap. */
+    private static void shiftField(EditText field, View plus, View emoji) {
+        Integer base = fieldBase.get(field);
+        if (base == null) {
+            base = field.getPaddingLeft();
+            fieldBase.put(field, base);
+        }
+        int want = base + plus.getWidth();
+        if (field.getPaddingLeft() != want) {
+            field.setPadding(want, field.getPaddingTop(), field.getPaddingRight(), field.getPaddingBottom());
+        }
+        EmojiTap had = tapOf.get(field);
+        if (had == null || had.plus != plus || had.emoji != emoji) {
+            EmojiTap tap = new EmojiTap(plus, emoji);
+            tapOf.put(field, tap);
+            field.setOnTouchListener(tap);
+        }
+    }
+
+    private static final Map<EditText, EmojiTap> tapOf = new WeakHashMap<>();
+
+    private static void unshiftField() {
+        for (EditText field : new ArrayList<>(fieldBase.keySet())) {
+            Integer base = fieldBase.remove(field);
+            if (base == null) continue;
+            field.setPadding(base, field.getPaddingTop(), field.getPaddingRight(), field.getPaddingBottom());
+            field.setOnTouchListener(null);
+            tapOf.remove(field);
+        }
+    }
+
+    /** A touch on the emoji button's new place, the width of the + just right of it, taps the real emoji button. */
+    private static final class EmojiTap implements View.OnTouchListener {
+        private final View plus;
+        private final View emoji;
+
+        EmojiTap(View plus, View emoji) {
+            this.plus = plus;
+            this.emoji = emoji;
+        }
+
+        @Override public boolean onTouch(View field, android.view.MotionEvent event) {
+            int[] at = new int[2];
+            plus.getLocationOnScreen(at);
+            float x = event.getRawX();
+            if (x < at[0] + plus.getWidth() || x >= at[0] + 2 * plus.getWidth()) return false;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) emoji.post(emoji::performClick);
+            return true;
         }
     }
 
@@ -267,12 +439,42 @@ public final class ChatBarCustom {
         for (int i = 0; i < group.getChildCount(); i++) collectSmall(group.getChildAt(i), top, bottom, max, into);
     }
 
+    /** The bar's view this control cut the quick-emoji button's round background out of, with the clip it had before. */
+    private static final Map<View, android.graphics.Rect> clipped = new WeakHashMap<>();
+
+    /**
+     * The round background behind the quick-emoji button is drawn by Litho in a layer the button's own visibility doesn't
+     * reach, so the bar's view that holds it (the highest one still about as tall as the bar) is clipped to end where the
+     * button begins. Only drawing is cut, so nothing else in the bar moves. Never throws.
+     */
+    private static void cutCircle(View button, EditText field) {
+        View bar = button;
+        while (bar.getParent() instanceof View) {
+            View up = (View) bar.getParent();
+            if (up.getHeight() > field.getHeight() * 3 || up.getWidth() <= 0) break;
+            bar = up;
+        }
+        int[] barAt = new int[2];
+        int[] buttonAt = new int[2];
+        bar.getLocationOnScreen(barAt);
+        button.getLocationOnScreen(buttonAt);
+        int edge = buttonAt[0] - barAt[0] - dp(bar, 2);
+        if (edge <= 0 || bar.getHeight() <= 0) return;
+        if (!clipped.containsKey(bar)) clipped.put(bar, bar.getClipBounds());
+        bar.setClipBounds(new android.graphics.Rect(0, 0, edge, bar.getHeight()));
+    }
+
+    private static void releaseClips() {
+        for (View bar : new ArrayList<>(clipped.keySet())) {
+            bar.setClipBounds(clipped.remove(bar));
+        }
+    }
+
     /** Buttons this control made invisible, with the visibility each had. */
     private static final Map<View, Integer> quickHidden = new WeakHashMap<>();
 
-    private static boolean isTheQuickEmoji(View root, View view) {
-        EditText field = firstEdit(root, null);
-        return field != null && field.getText().length() == 0 && view.isAttachedToWindow();
+    private static boolean isTheQuickEmoji(EditText field, View view) {
+        return field != null && field.length() == 0 && view.isAttachedToWindow();
     }
 
     /** The right-most clickable view level with [field] and past its right edge, when another one stands left of it. */
@@ -888,12 +1090,14 @@ public final class ChatBarCustom {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** The chat bar's icons in Telegram's thin line style: +, smile, paperclip, mic and the blue Send circle with a paper plane. */
+    /** The chat bar's icons in Telegram's thin line style: +, smile, paperclip, search, mic and the blue Send circle with a paper plane. */
     private static final class BarIcon extends Drawable {
-        static final int PLUS = 0, SMILE = 1, CLIP = 2, MIC = 3, SEND = 4;
+        static final int PLUS = 0, SMILE = 1, CLIP = 2, MIC = 3, SEND = 4, SEARCH = 5;
         final int kind;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Clip clip;
+        private final android.graphics.RectF rect = new android.graphics.RectF();
+        private final Path plane = new Path();
 
         BarIcon(int kind, int color) {
             this.kind = kind;
@@ -913,17 +1117,22 @@ public final class ChatBarCustom {
                 canvas.drawLine(x + w * 0.5f, y + h * 0.12f, x + w * 0.5f, y + h * 0.88f, paint);
             } else if (kind == SMILE) {
                 canvas.drawCircle(x + w * 0.5f, y + h * 0.5f, w * 0.44f, paint);
-                canvas.drawArc(new android.graphics.RectF(x + w * 0.26f, y + h * 0.28f, x + w * 0.74f, y + h * 0.76f),
+                rect.set(x + w * 0.26f, y + h * 0.28f, x + w * 0.74f, y + h * 0.76f);
+                canvas.drawArc(rect,
                     20f, 140f, false, paint);
                 paint.setStyle(Paint.Style.FILL);
                 canvas.drawCircle(x + w * 0.37f, y + h * 0.38f, w * 0.045f, paint);
                 canvas.drawCircle(x + w * 0.63f, y + h * 0.38f, w * 0.045f, paint);
+            } else if (kind == SEARCH) {
+                canvas.drawCircle(x + w * 0.44f, y + h * 0.44f, w * 0.32f, paint);
+                canvas.drawLine(x + w * 0.67f, y + h * 0.67f, x + w * 0.92f, y + h * 0.92f, paint);
             } else if (kind == CLIP) {
                 clip.setBounds(getBounds());
                 clip.draw(canvas);
             } else if (kind == MIC) {
                 canvas.drawRoundRect(x + w * 0.36f, y + h * 0.06f, x + w * 0.64f, y + h * 0.58f, w * 0.14f, w * 0.14f, paint);
-                canvas.drawArc(new android.graphics.RectF(x + w * 0.20f, y + h * 0.28f, x + w * 0.80f, y + h * 0.78f),
+                rect.set(x + w * 0.20f, y + h * 0.28f, x + w * 0.80f, y + h * 0.78f);
+                canvas.drawArc(rect,
                     0f, 180f, false, paint);
                 canvas.drawLine(x + w * 0.5f, y + h * 0.78f, x + w * 0.5f, y + h * 0.94f, paint);
             } else {
@@ -931,7 +1140,7 @@ public final class ChatBarCustom {
                 paint.setColor(TELEGRAM_BLUE);
                 canvas.drawCircle(x + w * 0.5f, y + h * 0.5f, w * 0.5f, paint);
                 // A paper plane like Telegram's: a white body with its fold drawn back in the circle's blue.
-                Path plane = new Path();
+                plane.reset();
                 plane.moveTo(x + w * 0.22f, y + h * 0.48f);
                 plane.lineTo(x + w * 0.80f, y + h * 0.22f);
                 plane.lineTo(x + w * 0.60f, y + h * 0.78f);
