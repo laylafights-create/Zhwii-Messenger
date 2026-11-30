@@ -4,10 +4,11 @@
 
 ### New
 
+- `Telegram-style chat bar` keeps Messenger's own icons now. It only changes the order: the message box comes right after the +, the gallery and mic go to the end of the bar, and the little emoji button sits inside the box at its left edge.
 - With `Chat Reveal` on, tapping a chat in your list now lifts its picture off the row, flies it up to the chat's header and bursts the chat open from there. It takes the place of the slide in. Chats opened from a notification or a separate screen open as before.
 - A new `Animation speed` slider under `Chat Reveal` sets how fast the entrance and the flying picture play, from 0.25× to 5×.
 - Fixed `Chat Reveal` not playing when a chat is opened again after leaving it.
-- `Telegram-style chat bar` did nothing on Messenger 588. It now moves the camera into the + menu through Messenger's own flags and keeps the gallery (which opens the photos) and the mic beside the message box, the round quick-emoji button at the end of the bar is removed, and the bar's icons (+, emoji, paperclip for the photos, mic and a blue paper-plane Send) are redrawn in Telegram's line style, with the emoji button right after the + and the message box after it.
+- `Telegram-style chat bar` did nothing on Messenger 588. It now moves the camera into the + menu through Messenger's own flags and keeps the gallery (which opens the photos) and the mic beside the message box, the round quick-emoji button at the end of the bar is removed, and the bar's icons (+, emoji, paperclip for the photos, mic and a blue paper-plane Send) are redrawn in Telegram's line style, with the emoji button right after the + and the message box after it. While you type, the buttons under the words keep Messenger's own drawing, in grey, with only the + and Send redrawn.
 - Fixed the `Chat menu` section in settings not opening when tapped.
 - `Text animation` is a new switch under Conversations, and it starts off. Typed letters drop in from above out of a blur, deleted ones drift off as fine dust, and a rounded cursor in your theme's colour glides along and stretches as it moves.
 
