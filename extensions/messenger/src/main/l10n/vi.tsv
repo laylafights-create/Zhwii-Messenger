@@ -337,6 +337,10 @@ refresh_rate_hz	%1$s Hz
 refresh_rate_single	Màn hình của bạn chỉ chạy ở một tần số, nên ở đây không có gì để chọn.
 refresh_rate_picked	Messenger sẽ dùng %1$s Hz
 refresh_rate_help	Nhanh hơn thì cuộn mượt hơn và tốn pin hơn. Tần số mới có tác dụng khi bạn quay lại Messenger.
+chat_reveal_speed	Tốc độ hiệu ứng
+chat_reveal_speed_value	%1$s×
+chat_reveal_speed_help	Số nhỏ hơn thì chậm hơn, số lớn hơn thì nhanh hơn. 1× là tốc độ mặc định. Thay đổi áp dụng từ lần mở đoạn chat tiếp theo.
+chat_reveal_speed_reset	Đặt lại tốc độ
 see_through_tab_bar_frosted	Mờ
 see_through_tab_bar_standard	Tiêu chuẩn
 see_through_tab_bar_light	Trong hơn

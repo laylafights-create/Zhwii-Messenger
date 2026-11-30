@@ -81,6 +81,7 @@ public final class SettingsActivity extends Activity {
     private final CallCaptionsRow callCaptions = new CallCaptionsRow(this);
     private final RefreshRateRow refreshRates = new RefreshRateRow(this);
     private final SeeThroughTabBarRow seeThroughLevels = new SeeThroughTabBarRow(this);
+    private final ChatRevealSpeedRow chatRevealSpeed = new ChatRevealSpeedRow(this);
     private final TextAnimationRow textAnimationRow = new TextAnimationRow(this);
     private final StoryRowSizeRow storyRowSizes = new StoryRowSizeRow(this);
     private final ThinStoryRingsRow thinRingWidths = new ThinStoryRingsRow(this);
@@ -194,6 +195,7 @@ public final class SettingsActivity extends Activity {
         {"hide_customize", "Hide Customize", "Takes the Customize button off the details page you get by tapping a chat's name, in group chats and in chats with one person.", "chat_menu"},
         {"select_all_chats", "Select all chats", "Adds a Select all button next to Delete, Archive and Hide when you pick chats with Select chats. It picks every chat your list has loaded, and once they're all picked it reads Unselect all.", "chat_menu"},
         {"unsend_more", "Unsend several messages", "Adds a Pick more button to the Unsend dialog you get by holding a message you sent. It lists your messages the chat has loaded, with Select all, and unsends the ones you pick one after another, the same way Unsend does for one. Scroll up in the chat first to reach older ones.", "chat_menu"},
+        {"text_style", "Bold and italic text", "Select words you typed and pick Bold or Italic in the menu that pops up (it can be behind the three dots). Pick it again to undo. Bold changes the letters A to Z (accents are fine) and digits. Italic changes only the letters, and other alphabets stay as they are. They're special Unicode letters, so they show on any phone, but screen readers may read them oddly.", "chat_menu"},
         {"facebook", "Hide Facebook shortcuts", "Hides Facebook buttons, profile and sharing shortcuts, and the Also from Meta and Subscriptions sections in the Menu tab. Handy if you only use Messenger.", "navigation"},
         {"meta_ai", "Hide Meta AI", "Hides the Meta AI floating button, toolbar button, tab and menu entries, AI in search and in @ suggestions, and the offer to summarize a chat's unread messages. Restart Messenger to see the tab go.", "navigation"},
         {"ai_chat_block", "Block Meta AI chats", "Stops chats with Meta AI and other AI bots from opening, from search, a link or your chat list. A group with an AI in it still opens.", "navigation"},
@@ -232,7 +234,6 @@ public final class SettingsActivity extends Activity {
         {"disappearing_swipe", "Ignore the swipe up for disappearing messages", "Swiping up at the bottom of a chat no longer turns on disappearing messages. Scrolling works as usual, and you can still set them in the chat's settings.", "conversations"},
         {"message_actions", "Customize message actions", "Choose the order of the actions you get when you press and hold a message, and hide the ones you don't use, separately for messages you sent and messages you got. The first ones show in the row under the message and the rest under More. Press and hold a message once and its actions show up below.", "conversations"},
         {"auto_reply", "Auto reply", "Answers a message with a reply you write below when it has words you pick, or any message if you leave the words empty. Replies go out through Messenger's own notification reply, encrypted chats too, once every five minutes per chat unless you pick another wait below. One-to-one chats only unless you allow groups. A chat with disappearing messages on gets no notification reply from Messenger, so it isn't answered.", "conversations"},
-        {"text_style", "Bold and italic text", "Select words you typed and pick Bold or Italic in the menu that pops up (it can be behind the three dots). Pick it again to undo. Bold changes the letters A to Z (accents are fine) and digits. Italic changes only the letters, and other alphabets stay as they are. They're special Unicode letters, so they show on any phone, but screen readers may read them oddly.", "chat_menu"},
         {"local_chat_search", "Search saved messages", "Adds a button to a chat's search results that searches the messages saved on this phone. It helps with old chats Messenger's own search finds nothing in. It works in chats that aren't end-to-end encrypted, and it can only find what the phone has loaded, so scroll up in the chat first.", "conversations"},
         {"chat_jump", "Jump to the first message or a date", "Long press a chat's name at the top of the chat to jump to its first message or to a day you pick. An arrow at the bottom left of a chat goes to its first message, and a long press on the arrow asks for a day. Tapping one of the dates between the messages opens the same day picker on that day. Messenger loads a chat a page at a time, so it scrolls back with a count on screen until it gets there, and Cancel stops it. It can only go as far back as Messenger can load.", "conversations"},
         {"pinned_bar", "Show pinned messages", "Shows a bar under the chat's name with its newest pinned message, in end-to-end encrypted chats. Tap it to jump to the message.", "conversations"},
@@ -1233,6 +1234,7 @@ public final class SettingsActivity extends Activity {
                     || StoryEye.OWNER.equals(spec[0]) || SpecialContacts.KEY.equals(spec[0]) || CallCaptions.KEY.equals(spec[0])
                     || MenuBlur.KEY.equals(spec[0]) || "hide_read_receipts".equals(spec[0]) || CallRecording.KEY.equals(spec[0])
                     || RefreshRate.KEY.equals(spec[0]) || ChatJump.KEY.equals(spec[0]) || SeeThroughTabBar.KEY.equals(spec[0])
+                    || ChatReveal.KEY.equals(spec[0])
                     || TextAnimation.KEY.equals(spec[0]) || StoryRowSize.KEY.equals(spec[0]) || TabSwipe.KEY.equals(spec[0]) || "use_system_emoji".equals(spec[0])
                     || Settings.THIN_STORY_RINGS.equals(spec[0]) || ScheduledMessages.KEY.equals(spec[0])
                     || ("allow_screenshot".equals(spec[0]) && Build.VERSION.SDK_INT >= 29)) {
@@ -1284,6 +1286,7 @@ public final class SettingsActivity extends Activity {
                 }
                 else if (RefreshRate.KEY.equals(spec[0])) refreshRates.addTo(wrapper);
                 else if (SeeThroughTabBar.KEY.equals(spec[0])) seeThroughLevels.addTo(wrapper);
+                else if (ChatReveal.KEY.equals(spec[0])) chatRevealSpeed.addTo(wrapper);
                 else if (TextAnimation.KEY.equals(spec[0])) textAnimationRow.addTo(wrapper);
                 else if (StoryRowSize.KEY.equals(spec[0])) storyRowSizes.addTo(wrapper);
                 else if (Settings.THIN_STORY_RINGS.equals(spec[0])) thinRingWidths.addTo(wrapper);
@@ -1663,6 +1666,10 @@ public final class SettingsActivity extends Activity {
                 return;
             }
             Settings.preferences.edit().putBoolean(key, checked).apply();
+            // The two chat bar controls move the same buttons, so turning one on turns the other off.
+            String rival = ChatBarCustom.KEY.equals(key) ? ChatBarPlus.KEY
+                : ChatBarPlus.KEY.equals(key) ? ChatBarCustom.KEY : null;
+            if (checked && rival != null) Settings.preferences.edit().putBoolean(rival, false).apply();
             refreshChoices();
             feedback("paused".equals(key) ? text.get(checked ? "changes_paused" : "changes_resumed")
                 : text.get(checked ? "choice_on" : "choice_off", title), Toast.LENGTH_SHORT);

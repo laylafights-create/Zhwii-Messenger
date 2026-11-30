@@ -332,6 +332,10 @@ refresh_rate_hz	%1$s Hz
 refresh_rate_single	Ekranın tek bir hızda çalışıyor, bu yüzden burada seçilecek bir şey yok.
 refresh_rate_picked	Messenger %1$s Hz isteyecek
 refresh_rate_help	Daha hızlısı daha akıcı kayar ve daha çok pil harcar. Yeni hız Messenger'a döndüğünde görünür.
+chat_reveal_speed	Animasyon hızı
+chat_reveal_speed_value	%1$s×
+chat_reveal_speed_help	Düşük değer daha yavaş, yüksek değer daha hızlıdır. 1× normal hızdır. Değişiklik bir sohbeti bir sonraki açışınızda görünür.
+chat_reveal_speed_reset	Hızı sıfırla
 see_through_tab_bar_frosted	Buzlu
 see_through_tab_bar_standard	Standart
 see_through_tab_bar_light	Daha saydam

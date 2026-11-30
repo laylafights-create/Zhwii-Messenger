@@ -423,6 +423,10 @@ final class SettingsText {
         ENGLISH.put("refresh_rate_hz", "%1$s Hz");
         ENGLISH.put("refresh_rate_single", "Your screen runs at one rate only, so there's nothing to pick here.");
         ENGLISH.put("refresh_rate_picked", "Messenger asks for %1$s Hz");
+        ENGLISH.put("chat_reveal_speed", "Animation speed");
+        ENGLISH.put("chat_reveal_speed_value", "%1$s×");
+        ENGLISH.put("chat_reveal_speed_help", "Lower is slower and higher is faster. 1× is the usual speed. A change shows the next time you open a chat.");
+        ENGLISH.put("chat_reveal_speed_reset", "Reset speed");
         ENGLISH.put("see_through_tab_bar_frosted", "Frosted");
         ENGLISH.put("see_through_tab_bar_standard", "Standard");
         ENGLISH.put("see_through_tab_bar_light", "More see-through");

@@ -26,6 +26,12 @@ import java.util.List;
 public final class ChatReveal {
     /** Its own switch, so the entrance works with or without the slide. It needs the chat hooks of Slide chats. */
     public static final String KEY = "chat_reveal";
+    /** The speed picked under the switch, in percent of the usual one. It covers the flight and the burst too. */
+    static final String SPEED = "chat_reveal_speed";
+    static final int SPEED_MIN = 25;
+    static final int SPEED_MAX = 200;
+    static final int SPEED_STEP = 25;
+    static final int SPEED_USUAL = 100;
     static final long REVEAL_MS = 380;
     /** Between one message starting and the next, and between one header item and the next. */
     static final long ROW_STEP_MS = 100;
@@ -51,6 +57,21 @@ public final class ChatReveal {
 
     private ChatReveal() {}
 
+    /** The saved speed, kept to the slider's range and steps. Nothing saved means the usual one. */
+    static int speed() {
+        return Settings.preferences == null ? SPEED_USUAL : cleanSpeed(Settings.preferences.getInt(SPEED, SPEED_USUAL));
+    }
+
+    static int cleanSpeed(int percent) {
+        int kept = Math.max(SPEED_MIN, Math.min(SPEED_MAX, percent));
+        return Math.round(kept / (float) SPEED_STEP) * SPEED_STEP;
+    }
+
+    /** How long [ms] of the usual animation takes at the picked speed. */
+    static long timed(long ms) {
+        return ms * SPEED_USUAL / speed();
+    }
+
     /** Android's Remove animations turns this off too. */
     static boolean on() {
         return ValueAnimator.areAnimatorsEnabled() && Settings.enabled(KEY);
@@ -58,9 +79,19 @@ public final class ChatReveal {
 
     /** Plays the entrance on [root] the first time it draws with messages in it. Does nothing when the setting is off. */
     static void start(View root) {
+        start(root, false);
+    }
+
+    /** The messages' entrance alone: the flight's burst has already brought in the header (AvatarFlight). */
+    static void startAfterFlight(View root) {
+        start(root, true);
+    }
+
+    private static void start(View root, boolean rowsOnly) {
         try {
             if (root == null || !on()) return;
-            root.getViewTreeObserver().addOnPreDrawListener(new Waiter(root));
+            root.getViewTreeObserver().addOnPreDrawListener(new Waiter(root, rowsOnly));
+            root.invalidate();
         } catch (RuntimeException error) {
             Settings.hookFailed(KEY, "Can't animate a chat", error);
         }
@@ -74,7 +105,12 @@ public final class ChatReveal {
         private final View root;
         private long firstLook;
 
-        Waiter(View root) { this.root = root; }
+        private final boolean rowsOnly;
+
+        Waiter(View root, boolean rowsOnly) {
+            this.root = root;
+            this.rowsOnly = rowsOnly;
+        }
 
         @Override public boolean onPreDraw() {
             long now = SystemClock.uptimeMillis();
@@ -85,7 +121,7 @@ public final class ChatReveal {
                 if (rows.isEmpty() && now - firstLook < WAIT_MS) return true;
                 ViewTreeObserver observer = root.getViewTreeObserver();
                 if (observer.isAlive()) observer.removeOnPreDrawListener(this);
-                reveal(root, list, rows);
+                reveal(root, list, rows, rowsOnly);
             } catch (RuntimeException error) {
                 ViewTreeObserver observer = root.getViewTreeObserver();
                 if (observer.isAlive()) observer.removeOnPreDrawListener(this);
@@ -155,16 +191,20 @@ public final class ChatReveal {
     }
 
     static void reveal(View root, View list, List<View> rows) {
+        reveal(root, list, rows, false);
+    }
+
+    private static void reveal(View root, View list, List<View> rows, boolean rowsOnly) {
         long delay = 0;
-        List<View> header = headerOf(root, list);
+        List<View> header = rowsOnly ? Collections.emptyList() : headerOf(root, list);
         for (View item : header) {
             play(item, delay, HEADER_SCALE, 0f, HEADER_BLUR_DP);
-            delay += HEADER_STEP_MS;
+            delay += timed(HEADER_STEP_MS);
         }
-        delay = header.isEmpty() ? 0 : ROWS_AFTER_MS;
+        delay = header.isEmpty() ? 0 : timed(ROWS_AFTER_MS);
         for (View row : rows) {
             play(row, delay, ROW_SCALE, ROW_DROP_DP, BLUR_DP);
-            delay += ROW_STEP_MS;
+            delay += timed(ROW_STEP_MS);
         }
     }
 
@@ -201,7 +241,7 @@ public final class ChatReveal {
         begin(view, rest, scale, drop, blurPx);
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setStartDelay(delay);
-        animator.setDuration(REVEAL_MS);
+        animator.setDuration(timed(REVEAL_MS));
         animator.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
         float[] lastBlur = {blurPx};
         animator.addUpdateListener(a -> {

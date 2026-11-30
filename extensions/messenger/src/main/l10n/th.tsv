@@ -332,6 +332,10 @@ refresh_rate_hz	%1$s Hz
 refresh_rate_single	หน้าจอของคุณใช้อัตรารีเฟรชได้แบบเดียว จึงไม่มีอะไรให้เลือกตรงนี้
 refresh_rate_picked	Messenger จะขอ %1$s Hz
 refresh_rate_help	ยิ่งเร็วยิ่งเลื่อนลื่นและใช้แบตเตอรี่มากขึ้น อัตราใหม่จะมีผลเมื่อคุณกลับไปที่ Messenger
+chat_reveal_speed	ความเร็วแอนิเมชัน
+chat_reveal_speed_value	%1$s×
+chat_reveal_speed_help	ค่าน้อยจะช้าลง ค่ามากจะเร็วขึ้น 1× คือความเร็วปกติ การเปลี่ยนแปลงจะแสดงเมื่อเปิดแชทครั้งถัดไป
+chat_reveal_speed_reset	รีเซ็ตความเร็ว
 see_through_tab_bar_frosted	ฝ้า
 see_through_tab_bar_standard	มาตรฐาน
 see_through_tab_bar_light	โปร่งใสขึ้น

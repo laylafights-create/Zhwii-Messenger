@@ -71,6 +71,8 @@ public final class Settings {
         bubbleRoutes = bubbleRoutesNow;
         // Chat Reveal rides on the chat hooks of Slide chats in and out.
         if (features.contains(ChatAnimation.KEY)) features.add(ChatReveal.KEY);
+        // The Telegram-style chat bar rides on the chat hook of the + menu control.
+        if (features.contains(ChatBarPlus.KEY)) features.add(ChatBarCustom.KEY);
         installed = Collections.unmodifiableSet(features);
         // A fresh start logs each failure's stack again.
         hookErrorLogged.clear();

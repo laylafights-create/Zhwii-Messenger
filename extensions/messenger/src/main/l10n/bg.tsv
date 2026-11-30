@@ -332,6 +332,10 @@ refresh_rate_hz	%1$s Hz
 refresh_rate_single	Екранът ви работи само с една честота, затова тук няма какво да се избира.
 refresh_rate_picked	Messenger иска %1$s Hz
 refresh_rate_help	По-високата честота прави превъртането по-плавно и харчи повече батерия. Новата честота се вижда, щом се върнете в Messenger.
+chat_reveal_speed	Скорост на анимацията
+chat_reveal_speed_value	%1$s×
+chat_reveal_speed_help	По-малка стойност е по-бавно, а по-голяма е по-бързо. 1× е обичайната скорост. Промяната се вижда при следващото отваряне на чат.
+chat_reveal_speed_reset	Нулиране на скоростта
 see_through_tab_bar_frosted	Матирана
 see_through_tab_bar_standard	Стандартна
 see_through_tab_bar_light	По-прозрачна

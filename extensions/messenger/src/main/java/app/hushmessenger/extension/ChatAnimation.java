@@ -65,12 +65,28 @@ public final class ChatAnimation {
         if (nextAnim == SWITCH_FADE) switchedAt = SystemClock.uptimeMillis();
         // The header and messages come in one by one, with or without the slide, and whichever animation Messenger
         // gave the chat (a chat opened from the inbox often gets only a fade, or none). Once per chat (ChatReveal).
-        if (revealedChats.put(chat, Boolean.TRUE) == null) ChatReveal.start(viewOf(chat));
+        if (revealedChats.put(chat, Boolean.TRUE) == null) {
+            // A chat opened by tapping its row flies the picture up and bursts open instead (AvatarFlight). It starts
+            // the messages' entrance itself, and takes the place of the slide in. Back still slides it out.
+            if (nextAnim != SWITCH_FADE && AvatarFlight.start(chat)) {
+                if (on()) slidIn.put(chat, Boolean.TRUE);
+                slidingInUntil = SystemClock.uptimeMillis() + PENDING;
+                return still();
+            }
+            ChatReveal.start(viewOf(chat));
+        }
         if (nextAnim == 0 || nextAnim == SWITCH_FADE || !on()) return null;
         slidIn.put(chat, Boolean.TRUE);
         // The inbox can draw its first held frame before the chat draws its first one.
         slidingInUntil = SystemClock.uptimeMillis() + PENDING;
         return slide(true);
+    }
+
+    /** Draws the chat in place under the flight, so Messenger's own fade or slide doesn't play there. */
+    private static Animation still() {
+        Animation still = new AlphaAnimation(1f, 1f);
+        still.setDuration(ChatReveal.timed(AvatarFlight.FLY_MS));
+        return still;
     }
 
     /** The chat's own view, or null when it has none yet or isn't a fragment at all. */
@@ -262,6 +278,8 @@ public final class ChatAnimation {
 
     static final class ChatActivities implements Application.ActivityLifecycleCallbacks {
         @Override @SuppressWarnings("deprecation") public void onActivityCreated(Activity activity, Bundle state) {
+            // Taps on chat rows are watched on every screen with a list of them (AvatarFlight).
+            AvatarFlight.watch(activity);
             // A chat Android brings back after a restart or a rotation is already on screen.
             if (state != null || !chatActivity(activity)) return;
             try {

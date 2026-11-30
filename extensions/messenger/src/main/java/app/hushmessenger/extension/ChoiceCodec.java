@@ -75,6 +75,7 @@ final class ChoiceCodec {
         text(InvisibleButtons.HIDDEN, InvisibleButtons.KEY),
         text(InvisibleButtons.LEVELS, InvisibleButtons.KEY),
         text(SeeThroughTabBar.LEVEL, SeeThroughTabBar.KEY),
+        number(ChatReveal.SPEED, ChatReveal.KEY),
         text(StoryRowSize.LEVEL, StoryRowSize.KEY),
         text(Settings.THIN_RING_LEVEL, Settings.THIN_STORY_RINGS),
         text(TabIcons.SIZE, TabIcons.KEY),
@@ -226,6 +227,7 @@ final class ChoiceCodec {
             case 'i': {
                 if (!(value instanceof Integer)) return null;
                 int number = (Integer) value;
+                if (ChatReveal.SPEED.equals(spec.key)) return ChatReveal.cleanSpeed(number);
                 if (MessageLog.KEEP_DAYS.equals(spec.key)) return MessageLog.keepDays(number);
                 if (QuietMode.FROM.equals(spec.key) || QuietMode.TO.equals(spec.key))
                     return number >= 0 && number < QuietMode.DAY ? number : null;

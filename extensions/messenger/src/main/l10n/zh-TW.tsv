@@ -332,6 +332,10 @@ refresh_rate_hz	%1$s Hz
 refresh_rate_single	你的螢幕只有一種更新頻率，所以這裡沒有可選的項目。
 refresh_rate_picked	Messenger 會要求 %1$s Hz
 refresh_rate_help	頻率越高，捲動越流暢，也越耗電。回到 Messenger 後就會套用新的頻率。
+chat_reveal_speed	動畫速度
+chat_reveal_speed_value	%1$s×
+chat_reveal_speed_help	數值越小越慢，越大越快。1× 為一般速度。下次開啟聊天室時套用變更。
+chat_reveal_speed_reset	重設速度
 see_through_tab_bar_frosted	霧面
 see_through_tab_bar_standard	標準
 see_through_tab_bar_light	較透明

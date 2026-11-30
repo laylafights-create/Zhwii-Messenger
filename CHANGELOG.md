@@ -4,6 +4,9 @@
 
 ### New
 
+- With `Chat Reveal` on, tapping a chat in your list now lifts its picture off the row, flies it up to the chat's header and bursts the chat open from there. It takes the place of the slide in. Chats opened from a notification or a separate screen open as before.
+- A new `Animation speed` slider under `Chat Reveal` sets how fast the entrance and the flying picture play, from 0.25× to 2×.
+- Fixed the `Chat menu` section in settings not opening when tapped.
 - `Text animation` is a new switch under Conversations, and it starts off. Typed letters drop in from above out of a blur, deleted ones drift off as fine dust, and a rounded cursor in your theme's colour glides along and stretches as it moves.
 
 ### Checks
