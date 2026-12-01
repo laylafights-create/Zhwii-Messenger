@@ -29,6 +29,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -41,6 +42,8 @@ import java.util.WeakHashMap;
 final class AvatarFlight {
     static final long FLY_MS = 360;
     static final long BURST_MS = 420;
+    /** How long the chat takes to fade away on Back, while the picture flies home. */
+    static final long LEAVE_MS = 120;
     /** A chat that opens later than this after a tap wasn't opened by it. */
     static final long PICK_MS = 2500;
     /** The most one frame may move the animation on, so a stall while Messenger builds the chat doesn't skip it. */
@@ -55,6 +58,8 @@ final class AvatarFlight {
 
     private static final Map<Window, Boolean> watched = new WeakHashMap<>();
     private static Pick pick;
+    /** The tap behind each chat this flew open, kept so Back can fly the picture home again. */
+    private static final Map<Object, Pick> flown = Collections.synchronizedMap(new WeakHashMap<>());
 
     private AvatarFlight() {}
 
@@ -67,6 +72,8 @@ final class AvatarFlight {
         /** The picture's corner radius as a share of its size: 0.5 is a circle. */
         float corner;
         long at;
+        /** The row's own background where the picture lifted off, read once when the chat opened. */
+        int blank;
     }
 
     /**
@@ -267,7 +274,7 @@ final class AvatarFlight {
         View decor = activity.getWindow().peekDecorView();
         if (!(decor instanceof ViewGroup) || decor.getWidth() != taken.screen.getWidth()
                 || decor.getHeight() != taken.screen.getHeight()) return false;
-        Layer layer = new Layer(activity, taken, chat);
+        Layer layer = new Layer(activity, taken, chat, false);
         layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         // Above anything Messenger raises, the chat it's about to add included.
         layer.setElevation(1000f * decor.getResources().getDisplayMetrics().density);
@@ -276,7 +283,41 @@ final class AvatarFlight {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // Removed even if it never gets to draw, so it can't stay over Messenger.
         layer.postDelayed(layer::finish, 2 * (layer.flyMs + layer.burstMs));
+        flown.put(chat, taken);
         return true;
+    }
+
+    /** Forgets the tap behind [chat], when it opened some other way and has no row to fly back to. */
+    static void forget(Object chat) {
+        flown.remove(chat);
+    }
+
+    /**
+     * The picture's flight backwards, when a chat that was flown open closes: the chat goes, and the picture flies
+     * from the header back down to its row. Returns how long the chat is kept drawn while it goes [ms], or 0 when
+     * there is nothing to fly back to.
+     */
+    static long exit(Object chat) {
+        try {
+            Pick taken = flown.remove(chat);
+            if (taken == null || !ChatReveal.on()) return 0;
+            Activity activity = taken.activity.get();
+            View chatView = ChatAnimation.viewOf(chat);
+            if (activity == null || activity.isFinishing() || chatView == null || !chatView.isShown()) return 0;
+            View decor = activity.getWindow().peekDecorView();
+            if (!(decor instanceof ViewGroup) || decor.getWidth() <= 0 || decor.getHeight() <= 0) return 0;
+            Layer layer = new Layer(activity, taken, chat, true);
+            layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            layer.setElevation(1000f * decor.getResources().getDisplayMetrics().density);
+            layer.setOutlineProvider(null);
+            ((ViewGroup) decor).addView(layer, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            layer.postDelayed(layer::finish, 2 * (layer.flyMs + layer.burstMs));
+            return ChatReveal.timed(LEAVE_MS);
+        } catch (RuntimeException error) {
+            Settings.hookFailed(ChatReveal.KEY, "Can't animate a chat", error);
+            return 0;
+        }
     }
 
     /** The header picture in [chat]: a small square view near where a header shows it, or null. */
@@ -329,25 +370,41 @@ final class AvatarFlight {
         private long last;
         private boolean bursting;
         private boolean found;
+        /** A layer that flies the picture back to its row while the chat closes, instead of opening one. */
+        private final boolean leaving;
 
-        Layer(Context context, Pick pick, Object chat) {
+        Layer(Context context, Pick pick, Object chat, boolean leaving) {
             super(context);
             this.pick = pick;
             this.chat = chat;
+            this.leaving = leaving;
             density = getResources().getDisplayMetrics().density;
-            backdrop.setShader(new BitmapShader(pick.screen, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            if (pick.screen != null) {
+                backdrop.setShader(new BitmapShader(pick.screen, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            }
             faceShader = new BitmapShader(pick.face, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             facePaint.setShader(faceShader);
             ring.setStyle(Paint.Style.STROKE);
             // The row's own background, read just outside the picture, fills the place it lifts off from.
-            int x = Math.max(0, Math.round(pick.from.left - 4 * density));
-            int y = Math.min(pick.screen.getHeight() - 1, Math.round(pick.from.centerY()));
-            blank = pick.screen.getPixel(x, y);
-            float width = pick.screen.getWidth();
+            int tint;
+            if (pick.screen == null) {
+                tint = pick.blank;
+            } else {
+                int x = Math.max(0, Math.round(pick.from.left - 4 * density));
+                int y = Math.min(pick.screen.getHeight() - 1, Math.round(pick.from.centerY()));
+                tint = pick.screen.getPixel(x, y);
+                pick.blank = tint;
+            }
+            blank = tint;
+            Activity host = pick.activity.get();
+            View window = host == null ? null : host.getWindow().peekDecorView();
+            float width = pick.screen != null ? pick.screen.getWidth()
+                : window != null ? window.getWidth() : getResources().getDisplayMetrics().widthPixels;
             float centerX = ChatAnimation.rightToLeft() ? width - HEADER_X_DP * density : HEADER_X_DP * density;
             float centerY = statusHeight() + HEADER_Y_DP * density;
             float half = HEADER_SIZE_DP * density / 2f;
             to = new RectF(centerX - half, centerY - half, centerX + half, centerY + half);
+            if (leaving) aim();
         }
 
         @SuppressWarnings("deprecation")
@@ -362,6 +419,10 @@ final class AvatarFlight {
             long time = SystemClock.uptimeMillis();
             if (last != 0) elapsed += Math.min(MAX_STEP_MS, time - last);
             last = time;
+            if (leaving) {
+                drawLeaving(canvas);
+                return;
+            }
             if (elapsed >= flyMs + burstMs) {
                 post(this::finish);
                 return;
@@ -384,7 +445,7 @@ final class AvatarFlight {
         }
 
         private void drawFlight(Canvas canvas, float t) {
-            canvas.drawRect(0, 0, getWidth(), getHeight(), backdrop);
+            if (!leaving) canvas.drawRect(0, 0, getWidth(), getHeight(), backdrop);
             plain.setColor(blank);
             canvas.drawRect(pick.from, plain);
             // The list dims a little, so the picture reads as lifted off it.
@@ -396,6 +457,16 @@ final class AvatarFlight {
             float size = pick.from.width() + (to.width() - pick.from.width()) * t;
             float lift = (float) Math.sin(Math.PI * t);
             drawFace(canvas, x, y, size * (1f + 0.28f * lift), 1f, lift);
+        }
+
+        /** The flight played backwards: the picture goes from the header's place down to its row. */
+        private void drawLeaving(Canvas canvas) {
+            if (elapsed >= flyMs) {
+                post(this::finish);
+                return;
+            }
+            drawFlight(canvas, flight.getInterpolation(1f - elapsed / (float) flyMs));
+            postInvalidateOnAnimation();
         }
 
         private static float curve(float a, float bend, float b, float t) {
@@ -456,6 +527,9 @@ final class AvatarFlight {
         void finish() {
             if (!(getParent() instanceof ViewGroup)) return;
             ((ViewGroup) getParent()).removeView(this);
+            if (leaving) return;
+            // The picture of the list isn't needed any more, and a chat that flew open can hold on to it for long.
+            pick.screen = null;
             // A flight cut short before the burst still gets its messages' entrance.
             if (!bursting) ChatReveal.startAfterFlight(ChatAnimation.viewOf(chat));
             bursting = true;

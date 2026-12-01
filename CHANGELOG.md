@@ -4,6 +4,7 @@
 
 ### New
 
+- With `Chat Reveal` on, leaving a chat you opened by tapping its row sends its picture back: the chat fades away and the picture flies from the header down to its row. A chat opened some other way, with `Slide chats` off, has its messages and header fade out instead.
 - `Telegram-style chat bar` hides the mic that comes back beside Send when you open the emoji panel while typing.
 - `Telegram-style chat bar` keeps the emoji drawing on the button inside the bar while you type, instead of Messenger's search icon.
 - `Telegram-style chat bar` now gives the quick emoji button's space to the message box, so the box runs to the end of the bar like it does while you type.

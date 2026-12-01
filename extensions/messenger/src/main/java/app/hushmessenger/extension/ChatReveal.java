@@ -47,6 +47,12 @@ public final class ChatReveal {
     static final float ROW_SCALE = 0.94f;
     static final float HEADER_SCALE = 0.85f;
     static final float BLUR_DP = 6f;
+    /** The exit: how long one item takes to go, and the gaps between items going. It is quicker than the entrance. */
+    static final long CONCEAL_MS = 220;
+    static final long CONCEAL_ROW_STEP_MS = 25;
+    static final long CONCEAL_HEADER_STEP_MS = 30;
+    /** How long after the exit should have finished a view that is still on screen is put back as it was. */
+    static final long CONCEAL_SAFETY_MS = 600;
     /** The header items come in a little soft too, but less than the messages. */
     static final float HEADER_BLUR_DP = 3f;
     /** Header items are only looked for this far down, and nothing thinner than this counts as one. */
@@ -206,6 +212,80 @@ public final class ChatReveal {
             play(row, delay, ROW_SCALE, ROW_DROP_DP, BLUR_DP);
             delay += timed(ROW_STEP_MS);
         }
+    }
+
+    /**
+     * The entrance backwards, for a chat that is closing: the newest messages go first, each one small, low and soft
+     * as it fades, then the header's items. Returns how long it all takes [ms], or 0 when there was nothing to move.
+     * The views are left hidden when it ends, since the chat is on its way off screen, and put back as they were once
+     * the chat's views are detached (or, if the chat didn't close after all, a little later).
+     */
+    static long conceal(View root) {
+        try {
+            if (root == null || !on() || !root.isShown()) return 0;
+            View list = ChatJump.listIn(root);
+            List<View> rows = list == null ? Collections.emptyList() : rowsOf(list);
+            List<View> header = headerOf(root, list);
+            if (rows.isEmpty() && header.isEmpty()) return 0;
+            long delay = 0;
+            for (int i = rows.size() - 1; i >= 0; i--) {
+                playOut(rows.get(i), delay, ROW_SCALE, ROW_DROP_DP, BLUR_DP);
+                delay += timed(CONCEAL_ROW_STEP_MS);
+            }
+            // The header starts going while the last messages still are.
+            long headerAt = rows.isEmpty() ? 0 : delay / 2;
+            long end = rows.isEmpty() ? 0 : delay - timed(CONCEAL_ROW_STEP_MS);
+            for (int i = header.size() - 1; i >= 0; i--) {
+                playOut(header.get(i), headerAt, HEADER_SCALE, 0f, HEADER_BLUR_DP);
+                end = Math.max(end, headerAt);
+                headerAt += timed(CONCEAL_HEADER_STEP_MS);
+            }
+            end = Math.max(end, headerAt - timed(CONCEAL_HEADER_STEP_MS));
+            return end + timed(CONCEAL_MS);
+        } catch (RuntimeException error) {
+            Settings.hookFailed(KEY, "Can't animate a chat", error);
+            return 0;
+        }
+    }
+
+    /** Takes [view] from how it is to hidden, small and soft after [delay] ms. */
+    static void playOut(View view, long delay, float scale, float dropDp, float blurDp) {
+        float density = view.getResources().getDisplayMetrics().density;
+        Rest rest = new Rest(view);
+        float drop = dropDp * density;
+        float blurPx = blurDp > 0f && Build.VERSION.SDK_INT >= 31 ? blurDp * density : 0f;
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setStartDelay(delay);
+        animator.setDuration(timed(CONCEAL_MS));
+        animator.setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f));
+        float[] lastBlur = {-1f};
+        animator.addUpdateListener(a -> {
+            float t = (Float) a.getAnimatedValue();
+            float left = 1f - t;
+            float size = scale + (1f - scale) * left;
+            view.setAlpha(rest.alpha * left);
+            view.setScaleX(rest.scaleX * size);
+            view.setScaleY(rest.scaleY * size);
+            view.setTranslationY(rest.translationY + drop * t);
+            if (blurPx > 0f) lastBlur[0] = blur(view, blurPx * t, lastBlur[0]);
+        });
+        View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                animator.cancel();
+                v.removeOnAttachStateChangeListener(this);
+                rest.restore(v);
+            }
+        };
+        view.addOnAttachStateChangeListener(detach);
+        view.postDelayed(() -> {
+            // Still on screen long after the exit: the chat stayed open, so the view goes back as it was.
+            if (!view.isAttachedToWindow()) return;
+            animator.cancel();
+            view.removeOnAttachStateChangeListener(detach);
+            rest.restore(view);
+        }, delay + timed(CONCEAL_MS) + CONCEAL_SAFETY_MS);
+        animator.start();
     }
 
     /** What a view looked like before the entrance, which is what it goes back to however the entrance ends. */

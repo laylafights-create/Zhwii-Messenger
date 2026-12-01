@@ -74,6 +74,8 @@ public final class ChatAnimation {
             slidingInUntil = SystemClock.uptimeMillis() + PENDING;
             return still();
         }
+        // Without a tap there is no row for the picture to fly back to on Back.
+        AvatarFlight.forget(chat);
         // Without a tap, once per opening: closing the chat lets it play again.
         if (revealedChats.put(chat, Boolean.TRUE) == null) ChatReveal.start(viewOf(chat));
         if (nextAnim == 0 || nextAnim == SWITCH_FADE || !on()) return null;
@@ -101,12 +103,53 @@ public final class ChatAnimation {
     }
 
     static Animation close(Object chat) {
-        revealedChats.remove(chat);
-        if (slidIn.remove(chat) == null || !on()) return null;
+        boolean revealed = revealedChats.remove(chat) != null;
+        boolean slid = slidIn.remove(chat) != null;
         // Another chat fading in over this one replaces it rather than going back.
-        if (SystemClock.uptimeMillis() - switchedAt < SAME_PASS) return null;
-        slidOutAt = SystemClock.uptimeMillis();
-        return slide(false);
+        if (SystemClock.uptimeMillis() - switchedAt < SAME_PASS) {
+            AvatarFlight.forget(chat);
+            return null;
+        }
+        // A chat that flew open sends its picture home: the picture flies from the header back to its row while the
+        // chat fades away over the inbox, which is drawn at once under it.
+        if (ChatReveal.on()) {
+            long ms = AvatarFlight.exit(chat);
+            if (ms > 0) {
+                long now = SystemClock.uptimeMillis();
+                slidOutAt = now;
+                concealingUntil = now + ms;
+                return fadeOut(ms, 0f);
+            }
+        }
+        if (slid && on()) {
+            slidOutAt = SystemClock.uptimeMillis();
+            return slide(false);
+        }
+        // Nothing to fly back to and no slide: the messages and header go out the way they came in.
+        if (revealed && ChatReveal.on()) {
+            long ms = ChatReveal.conceal(viewOf(chat));
+            if (ms > 0) {
+                long now = SystemClock.uptimeMillis();
+                slidOutAt = now;
+                concealingUntil = now + ms;
+                return fadeOut(ms, 0.55f);
+            }
+        }
+        return null;
+    }
+
+    /** Until when a chat is still taking its contents out, and the inbox has to be drawn under it. */
+    static volatile long concealingUntil;
+
+    /**
+     * Keeps the chat drawn while its messages and header go out (ChatReveal.conceal), then fades what is left of it,
+     * the background, away over the inbox.
+     */
+    static Animation fadeOut(long ms, float after) {
+        Animation fade = new AlphaAnimation(1f, 0f);
+        fade.setDuration(ms);
+        fade.setInterpolator(input -> input < after ? 0f : (input - after) / (1f - after));
+        return fade;
     }
 
     /**
@@ -116,10 +159,14 @@ public final class ChatAnimation {
      */
     static Animation inbox(boolean enter) {
         long now = SystemClock.uptimeMillis();
-        if (enter ? slidIn.isEmpty() && now - slidOutAt > SLIDE_OUT : now >= slidingInUntil) return null;
-        if (!on()) return null;
+        // Under a chat that is taking its contents out, the inbox is drawn at once, so the two don't cross-fade.
+        boolean under = enter && now < concealingUntil;
+        if (!under) {
+            if (enter ? slidIn.isEmpty() && now - slidOutAt > SLIDE_OUT : now >= slidingInUntil) return null;
+            if (!on()) return null;
+        }
         Animation hold = new Hold();
-        hold.setDuration(SLIDE_IN);
+        hold.setDuration(under ? concealingUntil - now : SLIDE_IN);
         return hold;
     }
 
