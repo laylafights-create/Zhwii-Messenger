@@ -185,6 +185,7 @@ public final class ChatBarCustom {
         s.at = now;
         dropQuickEmoji(root, on, field);
         drawIcons(root, on, field);
+        emojiOverSearch(root, on, field);
     }
 
     /** True when Litho took a view this control holds off the screen, which means it built new ones to look at again. */
@@ -193,6 +194,8 @@ public final class ChatBarCustom {
         for (View view : quickHidden.keySet()) if (!view.isAttachedToWindow()) return true;
         for (View view : shiftedViews.keySet()) if (!view.isAttachedToWindow()) return true;
         for (View view : padded.keySet()) if (!view.isAttachedToWindow()) return true;
+        for (View view : covered.keySet()) if (!view.isAttachedToWindow()) return true;
+        for (View view : micHidden.keySet()) if (!view.isAttachedToWindow()) return true;
         return false;
     }
 
@@ -203,6 +206,11 @@ public final class ChatBarCustom {
                 View button = entry.getKey();
                 if (button.getAlpha() != 0f) button.setAlpha(0f);
                 place(entry.getValue());
+            }
+            for (View mic : micHidden.keySet()) if (mic.getVisibility() != View.INVISIBLE) mic.setVisibility(View.INVISIBLE);
+            for (Map.Entry<View, Object[]> cover : covered.entrySet()) {
+                if (cover.getKey().getAlpha() != 0f) cover.getKey().setAlpha(0f);
+                placeCover(cover.getKey(), cover.getValue());
             }
             for (View quick : quickHidden.keySet()) if (quick.getVisibility() != View.INVISIBLE) quick.setVisibility(View.INVISIBLE);
             for (Map.Entry<View, float[]> shift : shiftedViews.entrySet()) {
@@ -266,6 +274,9 @@ public final class ChatBarCustom {
             }
             if (!quickHidden.containsKey(found)) quickHidden.put(found, found.getVisibility());
             if (found.getVisibility() != View.INVISIBLE) found.setVisibility(View.INVISIBLE);
+            // Its round background is Litho's own drawing in a layer the button's visibility doesn't reach, so cut it out too.
+            cutCircle(found, field);
+            widenBar(found, field);
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't remove the quick emoji button", error);
         }
@@ -363,6 +374,105 @@ public final class ChatBarCustom {
             }
             Boolean clickable = clickRestore.remove(old);
             if (clickable != null) old.setClickable(clickable);
+        }
+    }
+
+    /** What the emoji button drew while the box was empty, to stand in for the search icon Messenger swaps in while you type. */
+    private static Bitmap emojiPicture;
+    /** Search buttons covered with the emoji picture: the view holding the picture, the picture and the button's own alpha. */
+    private static final Map<View, Object[]> covered = new WeakHashMap<>();
+
+    /**
+     * While you type, Messenger turns the emoji button inside the bar into a search icon. This keeps the emoji drawing
+     * there instead: the button is the third from the right in the row of four (+, emoji or search, gallery, mic or Send),
+     * its drawing is remembered while the box is empty, and while there are words it is drawn over the search icon, which is
+     * made see-through. The button still answers a tap. Any other row shape does nothing. Never throws.
+     */
+    private static void emojiOverSearch(View root, boolean on, EditText field) {
+        try {
+            if (!on || field == null || field.getWidth() <= 0) {
+                uncover();
+                releaseMic();
+                return;
+            }
+            boolean typing = field.length() > 0;
+            if (!typing) releaseMic();
+            int[] at = new int[2];
+            field.getLocationOnScreen(at);
+            List<View> level = new ArrayList<>();
+            collectSmall(root, at[1], at[1] + field.getHeight() + (typing ? dp(root, 80) : 0), dp(root, 64), level);
+            java.util.Collections.sort(level, (a, b) -> Integer.compare(baseLeft(a), baseLeft(b)));
+            // Opening the emoji panel while you type brings the mic back beside Send: +, search, gallery, mic, Send. Hide it.
+            if (typing && level.size() == 5) {
+                hideMic(level.get(3));
+                level.remove(3);
+            }
+            if (level.size() != 4) {
+                uncover();
+                return;
+            }
+            View button = level.get(1);
+            if (!typing) {
+                uncover();
+                Bitmap picture = ChatBarPlus.iconOf(button);
+                if (picture != null) emojiPicture = picture;
+                return;
+            }
+            if (emojiPicture == null || !(button.getParent() instanceof ViewGroup)) {
+                uncover();
+                return;
+            }
+            if (!covered.containsKey(button)) {
+                uncover();
+                ViewGroup holder = (ViewGroup) button.getParent();
+                android.graphics.drawable.BitmapDrawable picture =
+                    new android.graphics.drawable.BitmapDrawable(root.getResources(), emojiPicture);
+                Object[] cover = new Object[] {holder, picture, button.getAlpha()};
+                covered.put(button, cover);
+                holder.getOverlay().add(picture);
+            }
+            Object[] cover = covered.get(button);
+            if (button.getAlpha() != 0f) button.setAlpha(0f);
+            placeCover(button, cover);
+        } catch (Throwable error) {
+            Settings.hookFailedPrivately(KEY, "Can't keep the emoji button's drawing", error);
+        }
+    }
+
+    /** Mic buttons this control made invisible while there are words, with the visibility each had. */
+    private static final Map<View, Integer> micHidden = new WeakHashMap<>();
+
+    private static void hideMic(View mic) {
+        if (!micHidden.containsKey(mic)) micHidden.put(mic, mic.getVisibility());
+        if (mic.getVisibility() != View.INVISIBLE) mic.setVisibility(View.INVISIBLE);
+    }
+
+    private static void releaseMic() {
+        for (View mic : new ArrayList<>(micHidden.keySet())) {
+            Integer was = micHidden.remove(mic);
+            if (was != null && mic.getVisibility() == View.INVISIBLE) mic.setVisibility(was);
+        }
+    }
+
+    /** Centres the picture on its button. */
+    private static void placeCover(View button, Object[] cover) {
+        android.graphics.drawable.Drawable picture = (android.graphics.drawable.Drawable) cover[1];
+        int w = picture.getIntrinsicWidth(), h = picture.getIntrinsicHeight();
+        int cx = (button.getLeft() + button.getRight()) / 2 + Math.round(button.getTranslationX());
+        int cy = (button.getTop() + button.getBottom()) / 2 + Math.round(button.getTranslationY());
+        android.graphics.Rect now = picture.getBounds();
+        if (now.left != cx - w / 2 || now.top != cy - h / 2 || now.right != cx - w / 2 + w || now.bottom != cy - h / 2 + h) {
+            picture.setBounds(cx - w / 2, cy - h / 2, cx - w / 2 + w, cy - h / 2 + h);
+            picture.invalidateSelf();
+        }
+    }
+
+    private static void uncover() {
+        for (View button : new ArrayList<>(covered.keySet())) {
+            Object[] cover = covered.remove(button);
+            if (cover == null) continue;
+            ((ViewGroup) cover[0]).getOverlay().remove((android.graphics.drawable.Drawable) cover[1]);
+            if (button.getAlpha() == 0f) button.setAlpha((Float) cover[2]);
         }
     }
 
@@ -495,6 +605,50 @@ public final class ChatBarCustom {
     private static void releaseClips() {
         for (View bar : new ArrayList<>(clipped.keySet())) {
             bar.setClipBounds(clipped.remove(bar));
+        }
+        releaseWidth();
+    }
+
+    /** Bars this control made wider than the screen: the width, right margin and kind of change each had. */
+    private static final Map<View, int[]> widened = new WeakHashMap<>();
+
+    /**
+     * Gives the quick-emoji button's space to the message box. Litho lays the bar out again at whatever width its view
+     * gets, and the box takes all the room the buttons leave, so the bar's view is made wider than the screen by the hidden
+     * button's width and the gap before it. The box then ends where the button ended and the button itself falls off the
+     * screen, which is how the bar looks while you type. Only done while the box is empty, and undone with the clip. Never throws.
+     */
+    private static void widenBar(View button, EditText field) {
+        View bar = button;
+        while (bar.getParent() instanceof View) {
+            View up = (View) bar.getParent();
+            if (up.getHeight() > field.getHeight() * 3 || up.getWidth() <= 0) break;
+            bar = up;
+        }
+        if (widened.containsKey(bar) || !(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
+        int extra = button.getWidth() + dp(bar, 12);
+        if (extra <= 0) return;
+        if (lp.width == ViewGroup.LayoutParams.MATCH_PARENT) {
+            widened.put(bar, new int[] {lp.width, lp.rightMargin, 0});
+            lp.rightMargin -= extra;
+        } else if (lp.width > 0) {
+            widened.put(bar, new int[] {lp.width, lp.rightMargin, 1});
+            lp.width += extra;
+        } else {
+            return;
+        }
+        bar.setLayoutParams(lp);
+    }
+
+    private static void releaseWidth() {
+        for (View bar : new ArrayList<>(widened.keySet())) {
+            int[] had = widened.remove(bar);
+            if (had == null || !(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) continue;
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
+            lp.width = had[0];
+            lp.rightMargin = had[1];
+            bar.setLayoutParams(lp);
         }
     }
 

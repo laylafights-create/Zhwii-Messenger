@@ -4,6 +4,10 @@
 
 ### New
 
+- `Telegram-style chat bar` hides the mic that comes back beside Send when you open the emoji panel while typing.
+- `Telegram-style chat bar` keeps the emoji drawing on the button inside the bar while you type, instead of Messenger's search icon.
+- `Telegram-style chat bar` now gives the quick emoji button's space to the message box, so the box runs to the end of the bar like it does while you type.
+- `Telegram-style chat bar` left an empty round circle at the end of the bar where the quick emoji button was. The circle is cut out now too.
 - `Telegram-style chat bar` keeps Messenger's own icons now. It only changes the order: the message box comes right after the +, the gallery and mic go to the end of the bar, and the little emoji button sits inside the box at its left edge.
 - With `Chat Reveal` on, tapping a chat in your list now lifts its picture off the row, flies it up to the chat's header and bursts the chat open from there. It takes the place of the slide in. Chats opened from a notification or a separate screen open as before.
 - A new `Animation speed` slider under `Chat Reveal` sets how fast the entrance and the flying picture play, from 0.25× to 5×.
