@@ -44,6 +44,8 @@ final class AvatarFlight {
     static final long BURST_MS = 420;
     /** How long the chat takes to fade away on Back, while the picture flies home. */
     static final long LEAVE_MS = 120;
+    /** Back at its row, the picture settles with a pop and a ring, this long (before the speed is applied). */
+    static final long LAND_MS = 280;
     /** A chat that opens later than this after a tap wasn't opened by it. */
     static final long PICK_MS = 2500;
     /** The most one frame may move the animation on, so a stall while Messenger builds the chat doesn't skip it. */
@@ -366,6 +368,7 @@ final class AvatarFlight {
         /** Read once, so moving the slider can't change a flight that's under way. */
         final long flyMs = ChatReveal.timed(FLY_MS);
         final long burstMs = ChatReveal.timed(BURST_MS);
+        final long landMs = ChatReveal.timed(LAND_MS);
         private long elapsed;
         private long last;
         private boolean bursting;
@@ -456,17 +459,50 @@ final class AvatarFlight {
             float y = curve(pick.from.centerY(), to.centerY(), to.centerY(), t);
             float size = pick.from.width() + (to.width() - pick.from.width()) * t;
             float lift = (float) Math.sin(Math.PI * t);
+            if (leaving) trail(canvas, t);
             drawFace(canvas, x, y, size * (1f + 0.28f * lift), 1f, lift);
         }
 
         /** The flight played backwards: the picture goes from the header's place down to its row. */
         private void drawLeaving(Canvas canvas) {
-            if (elapsed >= flyMs) {
+            if (elapsed >= flyMs + landMs) {
                 post(this::finish);
                 return;
             }
-            drawFlight(canvas, flight.getInterpolation(1f - elapsed / (float) flyMs));
+            if (elapsed < flyMs) drawFlight(canvas, flight.getInterpolation(1f - elapsed / (float) flyMs));
+            else drawLanding(canvas, (elapsed - flyMs) / (float) landMs);
             postInvalidateOnAnimation();
+        }
+
+        /** Back at its row: the picture squashes in a little, springs back, and a soft ring spreads from it. */
+        private void drawLanding(Canvas canvas, float linear) {
+            plain.setColor(blank);
+            canvas.drawRect(pick.from, plain);
+            float x = pick.from.centerX();
+            float y = pick.from.centerY();
+            float size = pick.from.width();
+            // Down to 88%, over to 106%, then rest at 100%.
+            float spring = (float) (Math.exp(-5.0 * linear) * Math.cos(2.0 * Math.PI * 1.25 * linear));
+            float scale = 1f - 0.12f * spring;
+            float out = 1f - (1f - linear) * (1f - linear);
+            ring.setColor(0xffffffff);
+            ring.setAlpha((int) (150 * (1f - out)));
+            ring.setStrokeWidth((1f + 3f * (1f - out)) * density);
+            float radius = size * pick.corner + (size * 0.5f) * (1f + 0.9f * out);
+            canvas.drawCircle(x, y, radius, ring);
+            drawFace(canvas, x, y, size * scale, 1f, 0f);
+        }
+
+        /** Faint copies of the picture along the way it came from, so a flying picture leaves a short trail. */
+        private void trail(Canvas canvas, float t) {
+            for (int i = 3; i >= 1; i--) {
+                float back = Math.min(1f, t + i * 0.09f);
+                if (back <= t) continue;
+                float gx = curve(pick.from.centerX(), pick.from.centerX(), to.centerX(), back);
+                float gy = curve(pick.from.centerY(), to.centerY(), to.centerY(), back);
+                float gs = pick.from.width() + (to.width() - pick.from.width()) * back;
+                drawFace(canvas, gx, gy, gs, 0.30f / i, 0f);
+            }
         }
 
         private static float curve(float a, float bend, float b, float t) {

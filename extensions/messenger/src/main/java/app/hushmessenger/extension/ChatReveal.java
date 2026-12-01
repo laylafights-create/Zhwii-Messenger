@@ -15,6 +15,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.WeakHashMap;
 
 /**
  * The entrance in the chat-open demo video: once a chat opens, the header's back arrow, picture and name come in one
@@ -248,13 +249,57 @@ public final class ChatReveal {
         }
     }
 
+    /**
+     * What is running on a view right now. A view only ever has one: a second entrance or exit on the same view takes
+     * over from the first and keeps the first one's [rest], which is how the view really looked before any of it. Taking
+     * the view's look at that moment instead (mid-fade, hidden, a little low) is what used to leave messages faint or
+     * invisible for good when two of these overlapped (two entrances, or an exit while the entrance still ran).
+     */
+    static final class Active {
+        final Rest rest;
+        final boolean entering;
+        ValueAnimator animator;
+        View.OnAttachStateChangeListener detach;
+        boolean superseded;
+
+        Active(Rest rest, boolean entering) {
+            this.rest = rest;
+            this.entering = entering;
+        }
+    }
+
+    /** Main thread only. Weak, so a recycled or dead view doesn't stay here. */
+    private static final WeakHashMap<View, Active> ACTIVE = new WeakHashMap<>();
+
+    /** Stops what runs on [view] without putting it back, and returns the look it should finally go back to. */
+    private static Rest takeOver(View view) {
+        Active old = ACTIVE.remove(view);
+        if (old == null) return new Rest(view);
+        old.superseded = true;
+        if (old.detach != null) view.removeOnAttachStateChangeListener(old.detach);
+        if (old.animator != null) old.animator.cancel();
+        return old.rest;
+    }
+
+    /** Ends what [active] runs on [view] and puts the view back as it was. A no-op once something else took over. */
+    private static void settle(View view, Active active) {
+        if (ACTIVE.get(view) != active) return;
+        ACTIVE.remove(view);
+        if (active.detach != null) view.removeOnAttachStateChangeListener(active.detach);
+        if (active.animator != null) active.animator.cancel();
+        active.rest.restore(view);
+    }
+
     /** Takes [view] from how it is to hidden, small and soft after [delay] ms. */
     static void playOut(View view, long delay, float scale, float dropDp, float blurDp) {
         float density = view.getResources().getDisplayMetrics().density;
-        Rest rest = new Rest(view);
+        Rest rest = takeOver(view);
+        Active active = new Active(rest, false);
+        ACTIVE.put(view, active);
         float drop = dropDp * density;
         float blurPx = blurDp > 0f && Build.VERSION.SDK_INT >= 31 ? blurDp * density : 0f;
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        active.animator = animator;
         animator.setStartDelay(delay);
         animator.setDuration(timed(CONCEAL_MS));
         animator.setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f));
@@ -269,22 +314,13 @@ public final class ChatReveal {
             view.setTranslationY(rest.translationY + drop * t);
             if (blurPx > 0f) lastBlur[0] = blur(view, blurPx * t, lastBlur[0]);
         });
-        View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+        active.detach = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) {
-                animator.cancel();
-                v.removeOnAttachStateChangeListener(this);
-                rest.restore(v);
-            }
+            @Override public void onViewDetachedFromWindow(View v) { settle(v, active); }
         };
-        view.addOnAttachStateChangeListener(detach);
-        view.postDelayed(() -> {
-            // Still on screen long after the exit: the chat stayed open, so the view goes back as it was.
-            if (!view.isAttachedToWindow()) return;
-            animator.cancel();
-            view.removeOnAttachStateChangeListener(detach);
-            rest.restore(view);
-        }, delay + timed(CONCEAL_MS) + CONCEAL_SAFETY_MS);
+        view.addOnAttachStateChangeListener(active.detach);
+        // Still on screen long after the exit: the chat stayed open, so the view goes back as it was.
+        view.postDelayed(() -> settle(view, active), delay + timed(CONCEAL_MS) + CONCEAL_SAFETY_MS);
         animator.start();
     }
 
@@ -313,13 +349,19 @@ public final class ChatReveal {
 
     /** Starts [view] hidden, small and soft, and brings it to how it was after [delay] ms. */
     static void play(View view, long delay, float scale, float dropDp, float blurDp) {
+        // Already coming in (two entrances found the same view): the first one carries on.
+        Active running = ACTIVE.get(view);
+        if (running != null && running.entering) return;
         float density = view.getResources().getDisplayMetrics().density;
-        Rest rest = new Rest(view);
+        Rest rest = takeOver(view);
+        Active active = new Active(rest, true);
+        ACTIVE.put(view, active);
         float drop = dropDp * density;
         float blurPx = blurDp > 0f && Build.VERSION.SDK_INT >= 31 ? blurDp * density : 0f;
         // The first frame is drawn before the animator's own first value, so the start is set here.
         begin(view, rest, scale, drop, blurPx);
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        active.animator = animator;
         animator.setStartDelay(delay);
         animator.setDuration(timed(REVEAL_MS));
         animator.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
@@ -332,17 +374,21 @@ public final class ChatReveal {
             view.setTranslationY(rest.translationY + drop * (1f - t));
             if (blurPx > 0f) lastBlur[0] = blur(view, blurPx * (1f - t), lastBlur[0]);
         });
-        View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+        active.detach = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) { animator.cancel(); }
+            @Override public void onViewDetachedFromWindow(View v) { settle(v, active); }
         };
         animator.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
-                view.removeOnAttachStateChangeListener(detach);
-                rest.restore(view);
+                // Cancelled because something took over: that one owns the view now.
+                if (active.superseded) return;
+                settle(view, active);
             }
         });
-        view.addOnAttachStateChangeListener(detach);
+        view.addOnAttachStateChangeListener(active.detach);
+        // Whatever stops the animator without ending it (the view's window going away, a frame callback never
+        // coming), the view still ends up as it was and never stays faint or hidden.
+        view.postDelayed(() -> settle(view, active), delay + timed(REVEAL_MS) + CONCEAL_SAFETY_MS);
         animator.start();
     }
 

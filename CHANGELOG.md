@@ -4,6 +4,8 @@
 
 ### New
 
+- The picture flying back to its row now leaves a short trail, then lands with a small squash and spring and a soft ring spreading from it.
+- Fixed `Chat Reveal` leaving messages faint, hidden (blank gaps in the chat) or low and small for good. Two entrances, or an exit while the entrance still ran, on the same message each took the message's half-faded look as its normal one and put it back that way. Each message now keeps its real look through all of them, an entrance already running isn't started twice, and a message that is still changed a moment after its animation should have ended is put back as it was.
 - With `Chat Reveal` on, leaving a chat you opened by tapping its row sends its picture back: the chat fades away and the picture flies from the header down to its row. A chat opened some other way, with `Slide chats` off, has its messages and header fade out instead.
 - `Telegram-style chat bar` hides the mic that comes back beside Send when you open the emoji panel while typing.
 - `Telegram-style chat bar` keeps the emoji drawing on the button inside the bar while you type, instead of Messenger's search icon.
