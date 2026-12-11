@@ -554,7 +554,7 @@ public final class IosBars {
     }
 
     /**
-     * Whether the like button stays off the message box: the Zhwii message box has none, its send button takes that place,
+     * Whether the like button stays off the message box: the Telegram-style look has none, its send button takes that place,
      * so turning the switch on turns this on with it. Messenger's own check for the button asks here first. Public, since
      * the call comes from Messenger's own package.
      */

@@ -16,7 +16,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 /*
  * Messenger 588 draws the like button from a chat bar plugin (LX/5sU; in build 347617497). The bar asks each
  * plugin whether it's visible before drawing it; answering no for this one keeps the thumbs up off the bar.
- * It is part of the Zhwii message box: with that switch on (Translucent chat bars > Zhwii message box) the answer is no,
+ * It is part of the Telegram-style look: with that switch on (Translucent chat bars > Telegram-style look) the answer is no,
  * and with it off Messenger's own answer stands. The extension is asked first, each time the bar draws.
  * Found by shape, not by its obfuscated name: its five-argument builder loads "xapp_composer" and it has one
  * yes-or-no method taking one object.
@@ -39,7 +39,7 @@ private fun ClassDef.isLikeButton() =
 @Suppress("unused")
 val hideLikeButtonPatch = bytecodePatch(
     name = "Hide the like button",
-    description = "Takes the thumbs up button off the chat's message box while the Zhwii message box switch is on.",
+    description = "Takes the thumbs up button off the chat's message box while the Telegram-style look switch is on.",
     default = true,
 ) {
     compatibleWith(MessengerTarget.COMPATIBILITY)

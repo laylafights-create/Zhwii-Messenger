@@ -1203,5 +1203,5 @@ menu_group_privacy	Quyền riêng tư
 menu_controls	%s điều khiển
 ios_bars_floating_box	Thanh soạn tin nổi
 ios_bars_floating_box_help	Thanh soạn tin thành một viên kính bo tròn, nổi trên tin nhắn.
-ios_bars_zhwii_box	Thanh soạn tin Zhwii
-ios_bars_zhwii_box_help	Thanh soạn tin nổi như một viên kính sáng với viền mềm, chuyển sang màu tím khi bạn gõ, giống thanh chat Zhwii. Dùng được mà không cần bật thanh soạn tin nổi. Đồng thời ẩn nút Like.
+ios_bars_zhwii_box	Giao diện kiểu Telegram
+ios_bars_zhwii_box_help	Thanh soạn tin nổi như một viên kính sáng với viền mềm, chuyển sang màu tím khi bạn gõ, theo kiểu Telegram. Dùng được mà không cần bật thanh soạn tin nổi. Đồng thời ẩn nút Like.

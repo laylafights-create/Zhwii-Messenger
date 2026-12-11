@@ -1,0 +1,393 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}</style>
+<title>Thanh soạn tin Zhwii</title>
+<meta name="claude:search" content="Bản demo tương tác giao diện chat một-một mang màu Messenger với các ô kính mờ nổi: nút quay lại tròn, ô tên có chấm đang hoạt động, nút gọi thoại và video, ô tin nhắn ghim, thanh soạn tin có dấu cộng, ảnh, micro, emoji và nút gửi. Bong bóng gradient xanh tím, trạng thái Đã gửi và Đã xem, bấm đúp để thả tim. Giữ micro để ghi âm thử. Còn gọi là Messenger redesign, chat bar mockup.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+/* Layout: Messenger's own look (white or black ground, blue-violet gradient bubbles, grey incoming) with the header, pin and composer floating over the chat as frosted glass. */
+:root{
+  --page:#EEF0F6; --bg:#FFFFFF; --ink:#0B0B14; --mut:#676C80; --line:#E1E3EE;
+  --glass:rgba(255,255,255,.78); --glass-line:rgba(255,255,255,.8); --field:rgba(244,245,250,.95);
+  --accent:#5A3EF0; --grad:linear-gradient(135deg,#2F7BFF 0%,#6A4DF4 55%,#8B3FF0 100%); --in:#EDEEF4;
+  --danger:#E5384F; --ok:#2DB25A; --online:#31C46A; --q:#5A3EF0;
+  --shadow:0 10px 30px rgba(40,30,120,.16);
+  --font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --display:"Space Grotesk",Inter,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#07070C; --bg:#0F0F18; --ink:#F2F2FA; --mut:#9EA2B8; --line:#262738;
+  --glass:rgba(26,26,42,.7); --glass-line:rgba(255,255,255,.09); --field:rgba(40,40,62,.9);
+  --accent:#9C8CFF; --in:#25263A; --danger:#FF6B80; --ok:#4FD07A; --online:#3DDC7E; --q:#9C8CFF;
+  --shadow:0 10px 30px rgba(0,0,0,.55); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#07070C; --bg:#0F0F18; --ink:#F2F2FA; --mut:#9EA2B8; --line:#262738;
+  --glass:rgba(26,26,42,.7); --glass-line:rgba(255,255,255,.09); --field:rgba(40,40,62,.9);
+  --accent:#9C8CFF; --in:#25263A; --danger:#FF6B80; --ok:#4FD07A; --online:#3DDC7E; --q:#9C8CFF;
+  --shadow:0 10px 30px rgba(0,0,0,.55); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font-family:var(--font);padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-height:100vh}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px}.top>div{flex:1;min-width:0}
+.eyebrow{font-size:12.5px;font-weight:600;color:var(--mut)}
+h1{margin:2px 0 0;font:700 30px/1.05 var(--display);text-wrap:balance}
+.chip{border-radius:14px;padding:8px 12px;min-height:36px;background:var(--bg);font-size:12px;font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.hint{margin:0;font-size:13px;line-height:1.5;color:var(--mut)}
+
+.phone{position:relative;height:min(720px,calc(100svh - 150px));min-height:560px;border-radius:30px;overflow:hidden;box-shadow:var(--shadow),0 0 0 1px var(--line);background:var(--bg)}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 4px 18px rgba(40,30,120,.12),inset 0 0 0 1px var(--glass-line)}
+
+/* header: floating pieces */
+.hdr{position:absolute;z-index:4;left:10px;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.head{display:flex;align-items:center;gap:6px}
+.rbtn,.ico{display:grid;place-items:center;border-radius:50%;transition:transform .12s,background .12s}
+.rbtn{flex:none;width:40px;height:40px;color:var(--accent)}.rbtn svg{width:21px;height:21px}
+.rbtn:active,.ico:active{transform:scale(.92)}
+.who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:42px;padding:3px 12px 3px 3px;border-radius:21px;text-align:left}
+.ava{position:relative;flex:none;width:36px;height:36px;border-radius:50%;background:linear-gradient(160deg,#8FB8FF,#5A3EF0);display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px}
+.ava .on{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--online);box-shadow:0 0 0 2px var(--bg)}
+.who>span:last-child{min-width:0;flex:1}
+.who b{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who b svg{flex:none;color:var(--mut)}
+.who small{display:block;font-size:11.5px;line-height:1.25;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small.live{color:var(--accent)}
+.acts{flex:none;display:flex;align-items:center;height:50px;padding:0 3px;border-radius:25px}
+.acts .ico{width:44px;height:44px;color:var(--accent)}
+.acts .ico:hover{background:rgba(127,127,127,.14)}
+.pin{display:flex;align-items:center;gap:10px;width:100%;height:44px;padding:5px 12px;border-radius:18px;text-align:left}
+.pin i{flex:none;width:3px;align-self:stretch;border-radius:2px;background:var(--grad)}
+.pin div{min-width:0;flex:1}
+.pin b{display:block;font-size:12px;font-weight:700;color:var(--accent);line-height:1.25}
+.pin span{display:block;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin svg{flex:none;color:var(--mut)}
+.callbar{display:none;align-items:center;gap:10px;height:44px;padding:0 8px 0 16px;border-radius:22px;background:var(--ok);color:#fff;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;box-shadow:0 4px 18px rgba(0,60,20,.25)}
+.callbar.on{display:flex}.callbar span{flex:1}
+.callbar button{background:rgba(255,255,255,.26);border-radius:16px;padding:6px 12px;font-size:13px;font-weight:700;color:#fff}
+.menu{position:absolute;right:0;top:46px;width:min(250px,100%);border-radius:20px;padding:6px;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);box-shadow:var(--shadow),inset 0 0 0 1px var(--glass-line);opacity:0;transform:translateY(-6px) scale(.96);transform-origin:top right;pointer-events:none;transition:opacity .14s,transform .18s cubic-bezier(.2,1.2,.4,1)}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.mi{display:flex;align-items:center;gap:14px;width:100%;padding:9px 11px;border-radius:12px;font-size:14px;font-weight:500;text-align:left}
+.mi:hover{background:rgba(127,127,127,.14)}.mi svg{flex:none;color:var(--accent)}.mi .t{flex:1}.mi.warn{color:var(--danger)}.mi.warn svg{color:var(--danger)}
+.tg{flex:none;width:36px;height:20px;border-radius:10px;background:rgba(127,127,127,.4);position:relative;transition:background .15s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.mi[aria-checked="true"] .tg{background:var(--accent)}.mi[aria-checked="true"] .tg::after{transform:translateX(16px)}
+
+/* chat scrolls under the glass */
+.chat{position:absolute;inset:0;overflow-y:auto;padding:112px 12px 74px;display:flex;flex-direction:column;gap:2px;scroll-behavior:smooth}
+.day{align-self:center;font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 6px}
+.row{position:relative;display:flex;align-items:flex-end;gap:6px;animation:pop .2s cubic-bezier(.2,1.3,.4,1) both}
+.row.me{justify-content:flex-end}
+.row.reacted{margin-bottom:12px}
+.row .av{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:11px;background:linear-gradient(160deg,#8FB8FF,#5A3EF0)}
+.row .av.gone{visibility:hidden}
+.msg{position:relative;max-width:76%;padding:7px 12px;border-radius:18px;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere;cursor:default}
+.msg.them{background:var(--in);border-bottom-left-radius:6px}
+.msg.me{background:var(--grad);background-attachment:fixed;color:#fff;border-bottom-right-radius:6px}
+.row.mid .msg.them{border-top-left-radius:6px}.row.mid .msg.me{border-top-right-radius:6px}
+.quote{border-left:3px solid var(--q);background:rgba(127,127,127,.14);border-radius:4px 10px 10px 4px;padding:3px 9px;margin:0 0 5px;font-size:13.5px;line-height:1.3;min-width:130px}
+.quote b{display:block;color:var(--q);font-size:13.5px}.quote span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;opacity:.9}
+.msg.big{background:none;font-size:56px;line-height:1.05;padding:0 4px}
+.msg.photo{padding:0;overflow:hidden;width:190px;height:136px;border-radius:18px;background:linear-gradient(160deg,#9AB8F5,#5B7FE0 55%,#8FE0D0)}
+.msg.photo svg{display:block;width:100%;height:100%}
+.react{position:absolute;bottom:-12px;right:8px;background:var(--bg);border-radius:12px;padding:1px 6px;font-size:14px;line-height:20px;box-shadow:0 0 0 2px var(--bg),0 1px 4px rgba(0,0,0,.25);animation:pop .2s cubic-bezier(.2,1.6,.4,1) both}
+.row.them .react{right:auto;left:8px}
+.seen{align-self:flex-end;display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mut);margin:2px 4px 4px}
+.seen .mini{width:14px;height:14px;border-radius:50%;background:linear-gradient(160deg,#8FB8FF,#5A3EF0)}
+.dots{display:inline-flex;gap:4px;padding:6px 0 4px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:bl 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bl{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.94)}}
+.voice{display:flex;align-items:center;gap:10px;min-width:200px}
+.voice .pl{flex:none;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.26);color:#fff;display:grid;place-items:center}
+.voice .wv{display:flex;align-items:center;gap:2px;height:26px;flex:1}.voice .wv i{width:3px;border-radius:2px;background:#fff;opacity:.6;height:var(--h)}
+.voice.playing .wv i{animation:wv .8s ease-in-out infinite;animation-delay:calc(var(--n)*40ms);opacity:1}
+@keyframes wv{50%{transform:scaleY(1.5)}}
+.voice small{font-size:12px;font-variant-numeric:tabular-nums;opacity:.9}
+
+/* composer: one glass pill with + camera field emoji mic, and one round like/send button */
+.dock{position:absolute;z-index:4;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.bar{display:flex;align-items:flex-end;gap:8px;position:relative}
+.pill{flex:1;min-width:0;display:flex;align-items:flex-end;border-radius:22px;min-height:44px;padding:0 3px;transition:box-shadow .15s}
+.pill:focus-within{box-shadow:0 4px 18px rgba(40,30,120,.12),inset 0 0 0 2px var(--accent)}
+.ico{flex:none;width:36px;height:44px;color:var(--accent);display:grid;place-items:center}
+.ico:hover{opacity:.8}.ico svg{width:23px;height:23px}.ico.on{background:rgba(127,127,127,.14)}
+.plus{transition:transform .25s cubic-bezier(.2,1.3,.4,1)}
+.dock.tray-open .plus{transform:rotate(135deg)}
+.hide-typing{max-width:36px;overflow:hidden;transition:max-width .2s,opacity .15s}
+.dock.typing .hide-typing{max-width:0;opacity:0;pointer-events:none}
+textarea{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;line-height:22px;padding:11px 4px;max-height:110px;height:44px}
+textarea::placeholder{color:var(--mut)}
+.slot{position:relative;flex:none;width:0;height:44px;margin-left:-8px;transition:width .2s,margin .2s}
+.dock.typing .slot{width:44px;margin-left:0}
+.slot>button{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;transition:transform .22s cubic-bezier(.2,1.4,.4,1),opacity .15s}
+.like{font-size:22px;line-height:1;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 4px 18px rgba(40,30,120,.12),inset 0 0 0 1px var(--glass-line)}
+.send{background:var(--grad);color:#fff;box-shadow:0 4px 14px rgba(90,62,240,.4);transform:scale(0);opacity:0;pointer-events:none}
+.dock.typing .like{transform:scale(0);opacity:0;pointer-events:none}
+.dock.typing .send{transform:none;opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:calc(100% + 10px);display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:16px 8px 12px;border-radius:22px;opacity:0;transform:translateY(12px) scale(.97);pointer-events:none;transform-origin:bottom left;transition:opacity .15s,transform .2s cubic-bezier(.2,1.2,.4,1)}
+.dock.tray-open .sheet{opacity:1;transform:none;pointer-events:auto}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:500}
+.act i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;transition:transform .15s}
+.act:active i{transform:scale(.9)}
+.act:nth-child(1) i{background:#2F7BFF}.act:nth-child(2) i{background:#F0A23E}.act:nth-child(3) i{background:#2FB86A}.act:nth-child(4) i{background:#8B3FF0}.act:nth-child(5) i{background:#E8586D}
+.dock.tray-open .act{animation:rise .24s both}.dock.tray-open .act:nth-child(2){animation-delay:.03s}.dock.tray-open .act:nth-child(3){animation-delay:.06s}.dock.tray-open .act:nth-child(4){animation-delay:.09s}.dock.tray-open .act:nth-child(5){animation-delay:.12s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.emojis{position:absolute;left:0;right:0;bottom:calc(100% + 10px);display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:10px;border-radius:26px;opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .15s,transform .2s}
+.dock.emoji-open .emojis{opacity:1;transform:none;pointer-events:auto}
+.emojis button{font-size:24px;line-height:1;aspect-ratio:1;border-radius:12px}.emojis button:hover{background:rgba(127,127,127,.18)}
+.rec{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:22px;display:none;align-items:center;gap:10px;padding:0 6px 0 18px;font-variant-numeric:tabular-nums;font-weight:600;z-index:2;background:var(--field);box-shadow:inset 0 0 0 2px var(--danger)}
+.rec .dot{width:10px;height:10px;border-radius:50%;background:var(--danger);animation:bl 1s infinite}
+.rec .slide{margin-left:auto;font-size:13px;font-weight:500;color:var(--mut);transition:transform .08s}
+.rec .rmic{flex:none;width:36px;height:36px;border-radius:50%;background:var(--danger);color:#fff;display:grid;place-items:center;transform:scale(1.15)}
+.dock.recording .rec{display:flex}
+.dock.recording .rec.cancel{box-shadow:inset 0 0 0 2px var(--mut)}
+.dock.recording .rec.cancel .slide{color:var(--danger);font-weight:700}
+.dock.recording .rec.cancel .rmic{background:var(--mut)}
+.toast{position:absolute;left:50%;top:72px;transform:translate(-50%,-8px);background:rgba(20,18,36,.92);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:14px;opacity:0;pointer-events:none;transition:opacity .15s,transform .2s;z-index:6;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass,.menu,.like{background:var(--field)}}
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div><div class="eyebrow">Zhwii Messenger · bản demo</div><h1>Chat kiểu Messenger</h1></div>
+    <button class="chip" id="theme" aria-label="Đổi giao diện sáng tối">Sáng/Tối</button>
+  </div>
+  <p class="hint">Chạm tên để mở menu, bấm ô ghim để nhảy tới tin đó, bấm đúp vào một tin để thả tim. Dưới cùng: dấu + mở khay, giữ micro để ghi âm (kéo trái để huỷ), nút gửi hiện ra khi bạn gõ.</p>
+
+  <div class="phone" id="phone">
+    <div class="chat" id="chat" aria-live="polite"></div>
+
+    <div class="hdr">
+      <div class="head">
+        <button class="rbtn glass" id="back" aria-label="Quay lại"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5.500L4.500 12 11 18.500"/></svg></button>
+        <button class="who glass" id="who" aria-haspopup="menu" aria-expanded="false" aria-label="Thông tin cuộc trò chuyện">
+          <span class="ava">H<i class="on"></i></span>
+          <span><b>Hán Bạch Dương <svg id="muted" hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17h12l-1.500-2V11a4.500 4.500 0 00-9 0v4zM10 20h4M4 4l16 16"/></svg></b><small id="st">Đang hoạt động</small></span>
+        </button>
+        <button class="rbtn glass" id="more" aria-label="Thêm tuỳ chọn" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+      </div>
+      <button class="pin glass" id="pin" aria-label="Tin nhắn đã ghim, nhảy tới tin đó"><i></i><div><b>Tin nhắn đã ghim</b><span>Họp 10 giờ, phòng tầng 3</span></div><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M9.500 4.500l5 5-1.200 3.800 1.700 1.700-1.400 1.400-1.700-1.700L8.500 16.500l-5-5L7.300 10.300 5.600 8.600 7 7.200l1.700 1.700zM13 17h8M15 20.500h6"/></svg></button>
+      <div class="callbar" id="callbar"><span id="calltxt">Đang gọi…</span><button id="endcall">Kết thúc</button></div>
+      <div class="menu" id="menu" role="menu">
+        <button class="mi" role="menuitem" data-call="thoại"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 3.500l2.700-.5c.5-.1 1 .2 1.200.7l1.100 2.900c.2.500 0 1-.4 1.300L9.700 9.300a12 12 0 005 5l1.400-1.600c.3-.4.800-.5 1.300-.4l2.900 1.100c.5.200.8.700.7 1.200l-.5 2.700c-.1.600-.6 1-1.200 1C10.800 18.300 5.700 13.200 5.600 4.700c0-.6.400-1.100 1-1.200z"/></svg><span class="t">Gọi thoại</span></button>
+        <button class="mi" role="menuitem" data-call="video"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="6.500" width="12.500" height="11" rx="3"/><path d="M17.500 10.200l3.200-2a.5.5 0 01.8.4v7.200a.5.5 0 01-.8.400l-3.200-2z"/></svg><span class="t">Gọi video</span></button>
+        <div style="height:1px;background:var(--line);margin:4px 8px"></div>
+        <button class="mi" role="menuitem" data-m="Xem trang cá nhân"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.800"/><path d="M5 20c.6-3.600 3.400-5.500 7-5.500s6.400 1.900 7 5.500"/></svg><span class="t">Xem trang cá nhân</span></button>
+        <button class="mi" role="menuitem" data-m="Tìm trong cuộc trò chuyện"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><circle cx="11" cy="11" r="6.500"/><path d="M20 20l-4.500-4.500"/></svg><span class="t">Tìm trong cuộc trò chuyện</span></button>
+        <button class="mi" role="menuitemcheckbox" aria-checked="false" id="mute"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17h12l-1.500-2V11a4.500 4.500 0 00-9 0v4zM10 20h4"/></svg><span class="t">Tắt thông báo</span><span class="tg"></span></button>
+        <button class="mi" role="menuitem" data-m="Tin nhắn tự huỷ"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><circle cx="12" cy="12.500" r="7.500"/><path d="M12 8.500v4l2.500 1.500M9.500 3h5"/></svg><span class="t">Tin nhắn tự huỷ</span></button>
+        <button class="mi warn" role="menuitem" data-m="Chặn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M6.500 6.500l11 11"/></svg><span class="t">Chặn</span></button>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+
+    <div class="dock" id="dock">
+      <div class="sheet glass" id="tray" role="menu" aria-label="Thêm vào tin nhắn">
+        <button class="act" role="menuitem" data-a="photo"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.500"/><path d="M4 16l4.500-4 4 3.500 3-2.500L20 16"/></svg></i>Ảnh</button>
+        <button class="act" role="menuitem" data-a="file"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.500h7l4 4V20H7z"/><path d="M14 3.500V8h4"/></svg></i>Tệp</button>
+        <button class="act" role="menuitem" data-a="place"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6-5.500 6-10a6 6 0 10-12 0c0 4.500 6 10 6 10z"/><circle cx="12" cy="11" r="2.200"/></svg></i>Vị trí</button>
+        <button class="act" role="menuitem" data-a="gif"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="6" width="17" height="12" rx="3"/><path d="M10 10.500H8.500a1.500 1.500 0 000 3H10v-1.200M13 10v4M15.500 14v-4h2"/></svg></i>GIF</button>
+        <button class="act" role="menuitem" data-a="poll"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></i>Bình chọn</button>
+      </div>
+      <div class="emojis glass" id="emojis" aria-label="Chọn emoji"></div>
+
+      <div class="bar">
+        <div class="pill glass">
+          <button class="ico plus" id="plus" aria-label="Thêm" aria-expanded="false"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+          <button class="ico hide-typing" id="cam" aria-label="Ảnh"><svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M6 3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6a3 3 0 013-3zm2.5 4a2 2 0 100 4 2 2 0 000-4zM5 18.5h14V16l-4-4.500-4.500 5-2.500-2.500-3 3z"/></svg></button>
+          <textarea id="in" rows="1" placeholder="Nhắn tin" aria-label="Nhắn tin"></textarea>
+          <button class="ico hide-typing" id="mic" aria-label="Giữ để ghi âm" style="touch-action:none"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.500" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v2.500"/></svg></button>
+          <button class="ico" id="emo" aria-label="Emoji"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><circle cx="12" cy="12" r="8.800"/><path d="M8.500 14c1 1.400 2.200 2 3.500 2s2.500-.6 3.500-2"/><circle cx="9.300" cy="10" r=".7" fill="currentColor"/><circle cx="14.700" cy="10" r=".7" fill="currentColor"/></svg></button>
+        </div>
+        <div class="slot">
+          
+          <button class="send" id="send" aria-label="Gửi"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3.400 20.400l17.400-8a.5.5 0 000-.9l-17.400-8a.5.5 0 00-.7.600L4.600 11l9 1-9 1-1.900 6.800a.5.5 0 00.7.600z"/></svg></button>
+        </div>
+        <div class="rec" id="rec"><span class="dot"></span><span id="timer">0:00</span><span class="slide" id="slide">‹ Vuốt trái để huỷ</span><span class="rmic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.500" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v2.500"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var dock=$("#dock"),chat=$("#chat"),inp=$("#in"),toastEl=$("#toast"),rec=$("#rec");
+  var toastT,lastWho=null,lastRow=null,seenEl=null;
+
+  $("#theme").addEventListener("click",function(){
+    var r=document.documentElement,d=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
+    r.setAttribute("data-theme",d==="dark"?"light":"dark");
+  });
+
+  function toast(t){toastEl.textContent=t;toastEl.classList.add("on");clearTimeout(toastT);toastT=setTimeout(function(){toastEl.classList.remove("on")},1600)}
+  function scroll(){chat.scrollTop=chat.scrollHeight}
+  function esc(s){return s.replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+  function fmt(ms){var s=Math.floor(ms/1000);return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
+  function day(t){var d=document.createElement("div");d.className="day";d.textContent=t;chat.appendChild(d);lastWho=null}
+
+  function setSeen(state){
+    if(!seenEl)return;
+    seenEl.innerHTML=state==="read"?'<span class="mini"></span>Đã xem':"Đã gửi";
+  }
+  // who: "me" or "han"
+  function add(kind,html,who,quote){
+    var mine=who==="me";
+    var row=document.createElement("div");row.className="row "+(mine?"me":"them");
+    var b=document.createElement("div");b.className="msg "+(mine?"me ":"them ")+(kind||"");
+    b.innerHTML=(quote||"")+html;
+    if(!mine){
+      var av=document.createElement("span");av.className="av";av.textContent="H";row.appendChild(av);
+      if(lastRow&&lastWho===who){var old=lastRow.querySelector(".av");if(old)old.classList.add("gone")}
+    }
+    row.appendChild(b);
+    if(seenEl&&mine){seenEl.remove();seenEl=null}
+    chat.appendChild(row);
+    if(mine){seenEl=document.createElement("div");seenEl.className="seen";chat.appendChild(seenEl);setSeen("sent")}
+    lastWho=who;lastRow=mine?null:row;scroll();return {row:row,b:b};
+  }
+  function closePanels(){dock.classList.remove("tray-open","emoji-open");$("#plus").setAttribute("aria-expanded","false");$("#emo").classList.remove("on")}
+
+  var photoSvg='<svg viewBox="0 0 224 160" aria-label="Ảnh mẫu"><circle cx="168" cy="44" r="16" fill="#FFF3B0" opacity=".95"/><path d="M0 160V110l52-42 42 34 38-28 92 50v36z" fill="#1B2B66" opacity=".38"/><path d="M0 160v-30l60-28 50 24 44-22 70 34v22z" fill="#1B2B66" opacity=".52"/></svg>';
+
+  // starting chat
+  day("Hôm qua 20:40");
+  add("","Mai mình họp lúc mấy giờ nhỉ?","me");
+  var pinned=add("","10 giờ, phòng tầng 3","han");pinned.row.id="pinned";
+  add("","Ok, mình mang laptop","me");
+  add("","Nhớ in thêm hai bản hợp đồng nữa nha","han");
+  day("Hôm nay 09:12");
+  add("","Tối nay đi ăn không?","han");
+  add("","Quán mới mở gần chỗ làm nè","han");
+  add("","Đi chứ, mấy giờ?","me");
+  add("","7 giờ nha 🍜","han",'<div class="quote"><b>Bạn</b><span>Đi chứ, mấy giờ?</span></div>');
+  add("photo",photoSvg,"me");
+  setSeen("read");
+
+  function setStatus(t,live){var s=$("#st");s.textContent=t;s.classList.toggle("live",!!live)}
+  function reply(text){
+    var t=add("",'<span class="dots"><i></i><i></i><i></i></span>',"han");
+    setStatus("đang nhập…",true);
+    setTimeout(function(){setSeen("read")},500);
+    setTimeout(function(){t.b.innerHTML=text;scroll();setStatus("Đang hoạt động")},1300);
+  }
+
+  function sync(){
+    inp.style.height="44px";inp.style.height=Math.min(inp.scrollHeight,110)+"px";
+    dock.classList.toggle("typing",inp.value.trim().length>0);
+  }
+  inp.addEventListener("input",sync);
+  inp.addEventListener("focus",closePanels);
+  inp.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+  function send(){
+    var v=inp.value.trim();if(!v)return;
+    add("",esc(v).replace(/\n/g,"<br>"),"me");
+    inp.value="";sync();reply("Ok nha 👍");
+  }
+  $("#send").addEventListener("click",send);
+  
+  $("#cam").addEventListener("click",function(){closePanels();toast("Mở thư viện ảnh (demo)")});
+
+  // double tap a bubble for a heart
+  chat.addEventListener("dblclick",function(e){
+    var m=e.target.closest(".msg");if(!m)return;
+    var row=m.parentNode,r=m.querySelector(".react");
+    if(r){r.remove();row.classList.remove("reacted")}
+    else{var s=document.createElement("span");s.className="react";s.textContent="❤️";m.appendChild(s);row.classList.add("reacted")}
+  });
+
+  // + tray
+  $("#plus").addEventListener("click",function(){
+    var open=!dock.classList.contains("tray-open");
+    dock.classList.remove("emoji-open");$("#emo").classList.remove("on");dock.classList.toggle("tray-open",open);
+    this.setAttribute("aria-expanded",open);
+  });
+  $("#tray").addEventListener("click",function(e){
+    var b=e.target.closest("[data-a]");if(!b)return;var a=b.getAttribute("data-a");closePanels();
+    if(a==="photo"){add("photo",photoSvg,"me");reply("Ảnh đẹp quá 😍")}
+    else if(a==="gif"){add("big","🎉","me");reply("Haha")}
+    else toast({file:"Chọn tệp",place:"Chia sẻ vị trí",poll:"Tạo bình chọn"}[a]+" (demo)");
+  });
+
+  // emoji panel
+  var list="😀 😂 🥹 😍 😎 🤔 😱 😭 👍 🙏 🔥 🎉 ❤️ 💜 👀 ✨".split(" "),ep=$("#emojis");
+  list.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.setAttribute("aria-label","Emoji "+e);ep.appendChild(b)});
+  $("#emo").addEventListener("click",function(){
+    dock.classList.remove("tray-open");$("#plus").setAttribute("aria-expanded","false");
+    var o=dock.classList.toggle("emoji-open");this.classList.toggle("on",o);
+  });
+  ep.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    var s=inp.selectionStart==null?inp.value.length:inp.selectionStart;
+    inp.value=inp.value.slice(0,s)+b.textContent+inp.value.slice(inp.selectionEnd||s);
+    inp.selectionStart=inp.selectionEnd=s+b.textContent.length;sync();
+  });
+
+  // voice: hold the mic, drag left to cancel
+  var mic=$("#mic"),recording=false,t0=0,tick,startX=0,cancel=false;
+  mic.addEventListener("pointerdown",function(e){
+    e.preventDefault();closePanels();mic.setPointerCapture(e.pointerId);
+    recording=true;cancel=false;startX=e.clientX;t0=Date.now();
+    dock.classList.add("recording");rec.classList.remove("cancel");$("#slide").textContent="‹ Vuốt trái để huỷ";$("#timer").textContent="0:00";
+    tick=setInterval(function(){$("#timer").textContent=fmt(Date.now()-t0)},100);
+  });
+  mic.addEventListener("pointermove",function(e){
+    if(!recording)return;var dx=Math.min(0,e.clientX-startX);
+    $("#slide").style.transform="translateX("+dx*.4+"px)";
+    cancel=dx<-70;rec.classList.toggle("cancel",cancel);
+    $("#slide").textContent=cancel?"Thả để huỷ":"‹ Vuốt trái để huỷ";
+  });
+  function stop(){
+    if(!recording)return;recording=false;clearInterval(tick);
+    var ms=Date.now()-t0;dock.classList.remove("recording");$("#slide").style.transform="";
+    if(cancel){toast("Đã huỷ ghi âm");return}
+    if(ms<600){toast("Giữ micro để ghi âm");return}
+    var bars="";for(var i=0;i<24;i++)bars+='<i style="--h:'+(6+Math.round(Math.abs(Math.sin(i*1.7+ms))*18))+'px;--n:'+i+'"></i>';
+    var v=add("",'<div class="voice"><span class="pl"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.500v15l12-7.500z"/></svg></span><span class="wv">'+bars+'</span><small>'+fmt(ms)+'</small></div>',"me");
+    v.b.addEventListener("click",function(){var el=v.b.querySelector(".voice");el.classList.add("playing");setTimeout(function(){el.classList.remove("playing")},Math.min(ms,4000))});
+    reply("Nghe rồi nha");
+  }
+  mic.addEventListener("pointerup",stop);
+  mic.addEventListener("pointercancel",function(){cancel=true;stop()});
+  mic.addEventListener("contextmenu",function(e){e.preventDefault()});
+  mic.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toast("Giữ micro bằng chuột hoặc ngón tay để ghi âm")}});
+
+  // header
+  var menu=$("#menu");
+  $("#back").addEventListener("click",function(){toast("Quay lại danh sách (demo)")});
+  $("#pin").addEventListener("click",function(){
+    var p=$("#pinned");p.scrollIntoView({block:"center",behavior:"smooth"});
+    p.querySelector(".msg").animate([{transform:"scale(1)"},{transform:"scale(1.06)"},{transform:"scale(1)"}],{duration:600});
+  });
+  function menuOpen(o){menu.classList.toggle("open",o);$("#who").setAttribute("aria-expanded",o);$("#more").setAttribute("aria-expanded",o)}
+  $("#who").addEventListener("click",function(e){e.stopPropagation();menuOpen(!menu.classList.contains("open"))});
+  $("#more").addEventListener("click",function(e){e.stopPropagation();menuOpen(!menu.classList.contains("open"))});
+  document.addEventListener("click",function(e){if(!menu.contains(e.target))menuOpen(false)});
+  document.addEventListener("keydown",function(e){if(e.key==="Escape")menuOpen(false)});
+  menu.addEventListener("click",function(e){
+    var b=e.target.closest(".mi");if(!b)return;
+    if(b.id==="mute"){var on=b.getAttribute("aria-checked")!=="true";b.setAttribute("aria-checked",on);$("#muted").hidden=!on;toast(on?"Đã tắt thông báo":"Đã bật lại thông báo");return}
+    menuOpen(false);
+    if(b.getAttribute("data-call")){startCall(b.getAttribute("data-call"));return}
+    toast(b.getAttribute("data-m")+" (demo)");
+  });
+
+  // calls
+  var cbar=$("#callbar"),ctext=$("#calltxt"),ctick,cstart=0,ckind="";
+  function startCall(kind){
+    if(cbar.classList.contains("on"))return;
+    ckind=kind;cbar.classList.add("on");ctext.textContent="Đang gọi "+kind+"…";cstart=0;
+    setTimeout(function(){if(!cbar.classList.contains("on"))return;cstart=Date.now();
+      ctick=setInterval(function(){ctext.textContent="Cuộc gọi "+kind+" · "+fmt(Date.now()-cstart)},250)},1500);
+  }
+  $("#endcall").addEventListener("click",function(){
+    if(!cbar.classList.contains("on"))return;clearInterval(ctick);cbar.classList.remove("on");
+    day(cstart?"Cuộc gọi "+ckind+" · "+fmt(Date.now()-cstart):"Cuộc gọi nhỡ");scroll();
+  });
+
+  scroll();
+})();
+</script>

@@ -4,6 +4,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - The old list of folding sections under the Controls menu is gone. The page shows the search, the menu and the Pause card; a row opens its section, and Back, or the arrow at the top, returns to the menu. A search shows its matches under their section's heading, and clearing it brings the menu back. Settings open on the menu each time. The App tab keeps its own folding sections.
 - The Controls page now has one menu: a list that runs down the page, one row for each section, in a few cards. Every row has the section's icon, its name in the phone's language (Vietnamese included), the switches that are on under the name, a count like 3/4 and a chevron. A row opens its own section on a page of its own.
 - `Chat Reveal` loads messages faster and smoother: the newest 6 messages come in, each 55 ms after the last (was 8 at 100 ms), the entrance takes 320 ms instead of 380, the blur is gone by 60% of it, and and a message that is still faint, tiny or blurred after the entrance should have ended is put back to plain, so chats no longer open with messages missing.
@@ -31,6 +32,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - `Your own chat sounds` is a new switch under Notifications, and it starts off. With it on, you can pick a sound file for Sending, Sent and In-app message right under the switch, and Messenger plays yours in place of its own. Any .ogg, .mp3, .m4a or .wav file up to 1 MB works. You can change or remove them whenever you like without patching again, and the ones you leave alone keep Messenger's sound. Refs #224.
 - `Mark as read stays on this phone` is a new switch under Privacy, and it starts off. Press and hold a chat in your list and Messenger offers Mark as read, but picking it tells the other person you read their message. With this on, Mark as read only clears the bold and the count on this phone, and nothing goes to Messenger. A new message brings them back. Mark as unread does too, also on a chat that `Mark chats read on this phone` cleared. Refs #222.
 - `See-through tab bar` is a new switch under Tab bar, and it starts off. Messenger paints its floating tab bar solid, so whatever scrolls under it just disappears. With this on, the bar lets your chats show through, and you pick how much underneath the switch: Frosted, Standard, More see-through or Most see-through. Its edge and its shadow fade along with it. The tab you're on and the icons stay as they are. It needs `Floating tab bar`, or Messenger's own floating bar if you already have it. Restart Messenger to see a new choice. Refs #194.
@@ -119,6 +121,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - `Show Instants tab` is a new switch under Tab bar, and it starts off. Messenger keeps Instants in its own tab on some accounts and hides it behind a + in Chats on the rest. This puts that tab in the middle of the bar at the bottom. Turn on `Hide the Instants button` too and the + is gone from Chats. Refs #216.
 - `Sound in the open chat` is a new switch under Notifications, and it starts off. Messenger stays quiet when a message comes into the chat you have open, unless it's a like or a sticker. With this on you hear its in-app message sound there too, or the one you picked in `Custom chat sounds`. A silent phone and Messenger's own in-app sounds setting still keep it quiet. Refs #224.
 - `Custom chat sounds` is a new patch next to `Custom new-message sound`, and it starts unselected. Messenger's double pop when you send a message is really two sounds, one as it goes out and one once it has gone through, and there's a third for a new message while Messenger is open. Pick an .ogg, .mp3, .m4a or .wav file for any of them in Morphe Manager's Expert mode and it plays instead. Refs #224.
@@ -231,6 +234,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - `Hide Stories tab` is a new switch under Navigation. It takes the Stories tab out of the bottom bar after a restart, like the People and Notifications switches do. Refs #170.
 - `Use the phone's camera app` has a new `Ask photo or video` option. The camera button asks which one you want and opens your camera app for it, so you can record videos too. Refs #168.
 - `Mark as seen button` is a new switch under `View stories anonymously`. Stories you open get an eye with a slash through it while you're watching anonymously. Tap it and you show up in that story's viewer list, the way you would without the patch. The next story stays anonymous. Refs #169.
@@ -283,6 +287,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - `Clone install under another package name` has a new option, `Facebook package to open`. Put a Facebook clone's ID there (like `com.facebook.katana.morphe`) and a Messenger clone opens profiles, shared stories and other Facebook links in that clone, and checks for it instead of the regular app when it asks whether Facebook is installed. Sign-in and account sharing still use the regular Facebook app. (Zhwiifacebook #348)
 - `Search saved messages` is a new switch under Conversations, for old chats Messenger's own search finds nothing in. It adds a button to a chat's search results that looks through the messages this phone has saved for that chat, and tapping a result opens the chat there. It works in chats that aren't end-to-end encrypted. It can only find what the phone has loaded, so the screen says how far back it got, and scrolling up in the chat loads more. It reads Messenger's data without changing it, and it starts off. Refs #92.
 - `Record calls` is a new switch under Calls. During a call it puts a Record button over Messenger, and the call goes into one sound file in Recordings/Messenger Calls on your phone (Music/Messenger Calls on Android 10 and 11). While it's on, calls use Android's regular audio path instead of Messenger's own, and Messenger needs a restart after you change it. Messenger doesn't tell the other people, and recording laws differ from place to place, so get everyone's OK first. It needs Android 10 or newer. It's experimental for now and starts off. Refs #105.
@@ -356,6 +361,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - `Quiet incoming calls` has a new **Only chosen chats** switch under it. Turn it on, then pick from the people who called you lately (they're listed newest first), and only their calls come in without a ring. Everyone else rings as usual. Refs #117.
 - `Android Auto messages` is a new switch under Conversations. Android Auto only reads a message out and takes a spoken reply when the notification has a mark-as-read action, and Messenger's don't, so Auto fell back to treating them as plain alerts. With the switch on, each message notification carries Messenger's own car mark-as-read as an action you never see on the phone, right next to Messenger's Reply. Android Auto only lists apps installed from the Play Store until you turn on Unknown sources in its developer settings. It's experimental and starts off. Refs #75.
 - `Hide the Instants button` is a new switch under Inbox. It hides the + button that slides in at the right edge of your chat list and opens Instants, on every 585 build. Not every account gets that button, so the switch is experimental. Refs #118.
@@ -400,6 +406,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - **Log out** is back. It's a row on the App page of the ZhwiiMessenger settings, and tapping it signs you out of the account on this phone the same way Messenger's own Log out does. You end up on Messenger's login screen, ready for the same account or a different one. There's no extra "are you sure" step. If a Messenger build ever moves its Log out, the row says so and points you to the one in Messenger's menu. Refs #88.
 - **Square profile pictures** is a new switch under Theme, and it starts off. After a restart, profile pictures in the chat list, the stories row, chat headers and suggestions turn into squares, or rounded squares if you also turn on **Round the corners**. People who are online, the ones with the green dot, keep the same size as everyone else in the stories row. Notification pictures stay round. Refs #89.
 - **Custom launcher icon** is a new patch that starts unselected. It turns Messenger's home screen icon white on black, or black on white if you pick that style, using Messenger's own logo. Themed icons on Android 13 and up still work. Patch again without it to get the normal icon back. Refs #107.
@@ -512,6 +519,7 @@
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - New **Hold stories at the end** switch under Navigation. When a story finishes, it stays on screen instead of jumping to the next one, so you move on with a tap or a swipe. It works the same for photos and videos, and after the last story the viewer stays open until you close it. It's experimental and starts off.
 
 ### Changed and fixed
@@ -547,6 +555,7 @@ This release moves ZhwiiMessenger to Messenger 583.0.0.29.95, all six arm64 buil
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - Long-press the Messenger logo at the top of Chats, or the Menu tab's title, to open ZhwiiMessenger settings. It's a way in from inside Messenger even when your launcher has no long-press menu, and it works while changes are paused. It comes with **Open settings from menu**, and the App tab's tip about getting back in now mentions it. Messenger's own long press on the title still runs first.
 - New **Hide Mark as read** switch. It takes Mark as read out of the menu you get when you press and hold a chat in your chat list, so you can't mark a chat read by accident. Mark as unread stays where it is. Like every switch it starts off.
 - **Bold and italic text** covers the letters A to Z (accents are fine) and digits, and Italic covers just those letters. Picking one on Russian or Arabic words, or Italic on numbers, shows a short tip saying why nothing changed. Mixed text changes the letters it can and leaves the rest alone. The switch's description and the README name the limits too.
@@ -632,6 +641,7 @@ This release moves ZhwiiMessenger to Messenger 582.0.0.61.92 and adds seven swit
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - ZhwiiMessenger now patches Messenger 582.0.0.61.92, all 14 arm64 builds APKMirror lists for it, and no longer accepts 580.0.0.49.91 or 581.0.0.49.91. Morphe Desktop applies every patch to each of the 14 builds. Messenger 582 looks up some of the names ZhwiiMessenger uses to tell its built-in switches apart instead of spelling them out, so the two business suggestion switches now follow that lookup. Meta also reworked the code behind the Settings row in the menu, the avatar tab in the sticker keyboard, the inbox tabs, kept unsent messages, **Save any story** and **Send videos without re-encoding**, and each of those patches now finds its spot in both ways 582 builds lay it out.
 - **Auto reply** is a new Conversations switch, off until you turn it on ([#42](https://github.com/SysAdminDoc/HushMessenger/issues/42)). Tap **Edit replies** under it to write up to 20 replies, each with the words that should trigger it, split by commas. A message that has one of those words, matched as a whole word in any case, gets that reply. Leave the words empty and the reply answers any message. The reply goes out through the Reply button on Messenger's own notification, so it works in encrypted chats too, and each chat gets at most one auto reply every five minutes. Group chats are left alone unless you tick **Answer in group chats too**.
 - There's a new **Use your own font** switch under Theme, off to begin with ([#39](https://github.com/SysAdminDoc/HushMessenger/issues/39)). With it on, Messenger's own text uses your phone's font instead of Meta's Optimistic font. Below the switch in ZhwiiMessenger settings you can also pick a .ttf or .otf file of up to 20 MB, and Messenger's text uses that font instead. The row shows just the file's name and whether it's in use. Emoji stay as they are. A change shows after Messenger restarts.
@@ -711,6 +721,7 @@ This release has 33 patches, 30 of them switches, for all 37 arm64 builds of Mes
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - ZhwiiMessenger now patches Messenger **581.0.0.49.91** as well as 580.0.0.49.91 ([#29](https://github.com/SysAdminDoc/HushMessenger/issues/29)). All 16 arm64 builds APKMirror lists for 581 pass the compatibility checks, and Morphe Desktop 1.18.1 applied all 33 patches to each of them with a 1 GB heap. On a Galaxy S22, v0.14.0 on Messenger 580 updated in place to this release on 581 and kept its sign-in and chats. Meta renumbered two server flags and moved several screens around in 581, so People You May Know, joined community chats, inbox ads, the AI sticker Generate buttons, screenshots in view-once media, Native Bubbles and the ZhwiiMessenger menu row now follow the new layout. On 581 the ZhwiiMessenger row sits right under Settings, above the new QR code row. The 580 builds patch exactly as before.
 - Hide joined community chats is a new control that starts off. It filters subscribed channels and announcements from the main Chats list (the All chip) while keeping conversation data, delivery and unread state intact. Displayed row counts follow the filtered list. Off or Pause restores the original list on the next render. Other chips such as Channels and Unread, search and community folders keep their rows. Folder and membership checks cover all 21 supported builds.
 - **Hide AI sticker tools** also hides the Generate buttons in Messenger's newer sticker keyboard. The guard matches the verified AI label and leaves other cells alone. **Allow screenshots** also covers the secure-window calls in view-once media and Quicksnap. It preserves unrelated flags, lifecycle code and the original calls while off or paused. All 21 supported builds have records for these routes.
@@ -756,6 +767,7 @@ This release has 32 patches, 29 of them switches, for all 21 arm64 builds of Mes
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - **Allow chat bubbles** offers **Stock**, **Chat Heads** and **Native Bubbles** when Messenger's native routes are verified. Native mode uses its conversation notifications, long-lived shortcuts and embedded chat screen on Android 11 or newer. Account eligibility and Android's permissions still apply. Notification and conversation settings links include recovery guidance when a phone omits either page. Pause or Stock restores the original routing. Refs #19.
 - **Slide chats in and out** slides a chat in from the side when you open it and back out when you go back, while the screen underneath holds still. It works for chats opened from the chat list and from search, and right-to-left languages slide from the left. Chat heads and bubbles keep their own animations, as do chats Messenger restores. The switch starts off, and Pause or Android's **Remove animations** setting keeps Messenger's own. A phone on Android 16 showed it from the chat list and from search in both themes, and turning the switch off brought back the stock transitions. Opening a chat from a notification hasn't been checked on a phone yet. Refs #28.
 
@@ -790,6 +802,7 @@ This release keeps the same 31 patches, 28 of them switches, for all 21 arm64 bu
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - **Save choices to a file** and **Restore choices from a file** use Android's file picker. They share the clipboard backup format and need no storage permission. Cancelled, unreadable or corrupt documents leave choices alone, and a result from before settings reopened is ignored.
 
 ### Changed and fixed
@@ -834,6 +847,7 @@ This release supports all 21 arm64 builds of Messenger 580.0.0.49.91 and has 31 
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - Messenger 580 builds `346013394` and `346013423` are supported now. They were the last two arm64 "nodpi" builds on APKMirror that the patch turned away, so all six of those work. All 27 patches apply to both in Morphe Desktop 1.17.0. Build `346013423` checks the Notifications tab's suggestions setting one step earlier than the others, so that check now finds its spot instead of counting on a fixed position.
 - The 14 Messenger 580 builds made for one screen density each are supported too: `346013355`, `346013356`, `346013357`, `346013358`, `346013359`, `346013372`, `346013374`, `346013375`, `346013391`, `346013427`, `346013441`, `346013443`, `346013444` and `346013445`. That covers all 21 arm64 variants APKMirror has for 580.0.0.49.91, so grabbing "the APK for my screen" no longer ends in "version code ... is not supported". All 27 patches apply to each of them in Morphe Desktop 1.17.0. Seven of them share one new set of internal names and two share another. The other five reuse ones the patch already had.
 - Adding a Messenger build now starts with running `scripts/CompatReport.java <apk> --save` (dexlib2 and Guava on the classpath). It records the build under `scripts/profiles/` and prints the Kotlin to paste. If a control doesn't resolve or any other check fails, it lists what failed and writes nothing. The install checker and the changed-APK check read those records, so each build is listed in one place, and a Gradle test fails if a record and the Kotlin tables disagree.
@@ -864,6 +878,7 @@ This release supports all 21 arm64 builds of Messenger 580.0.0.49.91 and has 31 
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - A new **Hide app drawer icon** switch in the App tab removes the separate "ZhwiiMessenger settings" icon from your app list. Settings still open from the long-press **Patch controls** shortcut and the Menu tab row, and turning the switch off brings the icon back. The switch is only offered when the Menu tab row applied, so a launcher without app shortcuts can't leave you locked out, and Messenger restores the icon at startup if a later patch drops that row. Checked on the S25.
 - Support for build 346013370, the arm64 nodpi APK that Morphe Manager's download link gave two people who reported it. Before, patching stopped with "version code 346013370 is not supported". It's the same app with its internals under different names, so it has its own checked list, and all 27 patches apply to it. Hide avatar stickers finds that build's sticker keyboard too, which fills its tab list in a different way. Neither test phone can install it (both run newer builds), so it hasn't been tried on a phone yet.
 - Support for build 346013354, APKMirror's arm64 nodpi bundle of Messenger 580.0.0.49.91. It's the same app as the builds already supported, and all 27 patches apply to it. Before, patching stopped with "version code 346013354 is not supported".
@@ -881,6 +896,7 @@ This release supports all 21 arm64 builds of Messenger 580.0.0.49.91 and has 31 
 
 ### New
 
+- `Zhwii message box` under `Translucent chat bars` is now called `Telegram-style look` (`Giao diện kiểu Telegram` in Vietnamese). It works the same.
 - Restore screens on re-signed builds, always on. Messenger checks its own signing certificate against Meta's, and a re-signed build used to fail that check quietly and open to a blank screen. The patch answers that one check with Meta's original certificate for Messenger itself. Every other app still gets the real answer. On the S25 a fully patched build now opens straight to the signed-in chat list.
 - A ZhwiiMessenger row in the Menu tab, always on. It sits right under Messenger's own Settings row and opens the ZhwiiMessenger settings screen, while Settings still opens Messenger's settings. Accounts that get Messenger's folder grid instead of the list use a separate path that no test account has shown yet.
 - Allow screenshots, Hide read receipts and Keep unsent messages all start off. A kept message shows "[unsent]" before its text and stays after a restart. Hide read receipts also works in end-to-end encrypted chats, which Messenger uses for most one-to-one chats. There, Messenger marks a chat read and sends the receipt in one step, so chats you open stay unread until you reply or turn the switch off. Keep unsent messages doesn't work in end-to-end encrypted chats. Messenger removes those messages below the part of the app ZhwiiMessenger can change.

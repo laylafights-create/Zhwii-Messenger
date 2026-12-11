@@ -392,8 +392,8 @@ final class SettingsText {
         ENGLISH.put("invisible_buttons_group_other", "Other");
         ENGLISH.put("ios_bars_floating_box", "Floating message box");
         ENGLISH.put("ios_bars_floating_box_help", "The message box becomes a rounded glass capsule floating over your messages.");
-        ENGLISH.put("ios_bars_zhwii_box", "Zhwii message box");
-        ENGLISH.put("ios_bars_zhwii_box_help", "Floats the message box as a lit glass pill with a soft rim that turns violet while you type, like the Zhwii chat bar, and takes the like button off the box. Works without the floating message box.");
+        ENGLISH.put("ios_bars_zhwii_box", "Telegram-style look");
+        ENGLISH.put("ios_bars_zhwii_box_help", "Floats the message box as a lit glass pill with a soft rim that turns violet while you type, Telegram style, and takes the like button off the box. Works without the floating message box.");
         ENGLISH.put("tab_bar_slide", "Slide along the tab bar");
         ENGLISH.put("tab_bar_slide_help", "Slide your finger along the tab bar at the bottom and a highlight follows it from tab to tab. Let go to open the tab under it. A tap works as before, and this works with Swipe between tabs off too. Restart Messenger after you turn it on.");
         ENGLISH.put("tab_swipe_follow", "Page follows your finger");
