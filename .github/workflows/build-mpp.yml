@@ -1,0 +1,85 @@
+name: Build MPP
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '**'
+      - '.github/workflows/build-mpp.yml'
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: build-mpp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Morphe patch bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Bump version
+        id: version
+        run: |
+          # major.minor come from gradle.properties; the last number is this run's number, so every run is a new version.
+          base="$(grep '^version=' gradle.properties | cut -d= -f2 | cut -d. -f1,2)"
+          version="${base}.${{ github.run_number }}"
+          sed -i "s/^version=.*/version=${version}/" gradle.properties
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Version ${version}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build MPP
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :patches:buildAndroid --no-daemon --stacktrace
+
+      - name: Upload MPP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zhwii-Messenger-MPP
+          path: patches/build/libs/*.mpp
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.version.outputs.version }}"
+          gh release create "$tag" patches/build/libs/*.mpp \
+            --target "${{ github.sha }}" \
+            --title "Zhwii Messenger $tag" \
+            --generate-notes
+
+      - name: Build summary
+        if: always()
+        run: |
+          if [ -n "$MORPHE_SIGNING_KEY" ]; then
+            echo "Bundle signing key secret was supplied." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No MORPHE_SIGNING_KEY secret was supplied. The build is unsigned; do not present it as a signed release." >> "$GITHUB_STEP_SUMMARY"
+          fi
