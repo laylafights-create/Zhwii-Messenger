@@ -206,6 +206,7 @@ public final class IosBars {
             if (had.zhwii && had.top != null) TelegramCalls.fold(had.top, had.top.getResources().getDisplayMetrics().density);
             if (had.zhwii) {
                 try {
+                    stretchWall(had, chat);
                     keepClear(had, chat);
                 } catch (RuntimeException error) {
                     Settings.hookFailedPrivately(ZHWII, "Can't clear the solid bands round the glass", error);
@@ -425,6 +426,10 @@ public final class IosBars {
         /** What floats over the messages and was moved back out from under the bars: how far, and where it was left. */
         final Map<View, float[]> riders = new IdentityHashMap<>();
         boolean broken;
+        /** The wallpaper stretched over the window, what it had before, and the parents told not to clip it. */
+        View wall;
+        float[] wallWas;
+        final Map<ViewGroup, boolean[]> clips = new IdentityHashMap<>();
         /** Whether the message box was made a capsule, and whether its parent let it take margins. */
         final boolean pill, margined;
         /** Whether that capsule is the Zhwii one. */
@@ -572,6 +577,96 @@ public final class IosBars {
         bar.setBackground(new ZhwiiTopFrost(backdrop, own, bar, list, density, darkBox(own, bar)));
     }
 
+    /** The wallpaper behind each message list, so the bars can draw it too. */
+    private static final Map<View, WeakReference<View>> walls = new WeakHashMap<>();
+
+    /**
+     * The chat theme's picture only covers the room between Messenger's bars, which left flat colour under the glass.
+     * Scales that view to cover the whole window. A transform, so Litho's layout is left alone.
+     */
+    private static void stretchWall(Install install, View chat) {
+        View root = chat.getRootView();
+        if (install.wall == null) {
+            View wall = findWall(install.list, root);
+            if (wall == null) return;
+            install.wall = wall;
+            install.wallWas = new float[] {wall.getScaleX(), wall.getScaleY(), wall.getTranslationX(),
+                wall.getTranslationY(), wall.getPivotX(), wall.getPivotY()};
+            for (ViewParent at = wall.getParent(); at instanceof ViewGroup && at != root; at = at.getParent()) {
+                ViewGroup group = (ViewGroup) at;
+                install.clips.put(group, new boolean[] {group.getClipChildren(), group.getClipToPadding()});
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+            }
+            walls.put(install.list, new WeakReference<>(wall));
+        }
+        View wall = install.wall;
+        if (wall.getWidth() <= 0 || wall.getHeight() <= 0) return;
+        Rect window = bounds(root);
+        int[] at = new int[2];
+        wall.getLocationOnScreen(at);
+        float left = at[0] - wall.getTranslationX(), top = at[1] - wall.getTranslationY();
+        float scale = Math.max(window.width() / (float) wall.getWidth(), window.height() / (float) wall.getHeight());
+        wall.setPivotX(0f);
+        wall.setPivotY(0f);
+        wall.setScaleX(scale);
+        wall.setScaleY(scale);
+        wall.setTranslationX(window.exactCenterX() - wall.getWidth() * scale / 2f - left);
+        wall.setTranslationY(window.exactCenterY() - wall.getHeight() * scale / 2f - top);
+    }
+
+    /** The nearest large leaf view drawn before (behind) the list or one of its parents, or null. */
+    private static View findWall(View list, View root) {
+        for (View node = list; node != root && node.getParent() instanceof ViewGroup; node = (View) node.getParent()) {
+            ViewGroup group = (ViewGroup) node.getParent();
+            for (int i = group.indexOfChild(node) - 1; i >= 0; i--) {
+                View child = group.getChildAt(i);
+                if (!child.isShown() || child.getWidth() < list.getWidth() * WIDE
+                    || child.getHeight() < root.getHeight() / 2) continue;
+                if (child instanceof ViewGroup && ((ViewGroup) child).getChildCount() > 0) continue;
+                return child;
+            }
+        }
+        return null;
+    }
+
+    /** How far the fade at the top and bottom of the screen reaches, in dp. */
+    static final int FADE_DP = 120;
+
+    /**
+     * The soft fade at the top or bottom edge of the screen, in the chat's own colour. It is placed by the screen, so
+     * the status bar strip and the bar under it each draw their part of one gradient with no seam.
+     */
+    private static void drawFade(Canvas canvas, Rect area, View into, View list, boolean low) {
+        if (into == null || list == null || area.isEmpty()) return;
+        int[] at = new int[2];
+        into.getLocationOnScreen(at);
+        Rect window = bounds(into.getRootView());
+        float length = into.getResources().getDisplayMetrics().density * FADE_DP;
+        float edge = (low ? window.bottom : window.top) - at[1];
+        int color = baseColour(list, darkBox(null, into) ? 0xFF000000 : 0xFFFFFFFF) & 0x00FFFFFF;
+        Paint paint = new Paint();
+        paint.setShader(new android.graphics.LinearGradient(0f, edge, 0f, edge + (low ? -length : length),
+            new int[] {color | 0xF2000000, color | 0xE6000000, color}, new float[] {0f, 0.25f, 1f},
+            Shader.TileMode.CLAMP));
+        canvas.drawRect(area, paint);
+    }
+
+    /** Draws the stretched wallpaper where it sits, in [into]'s coordinates. */
+    private static void drawWall(Canvas canvas, View into, View list) {
+        WeakReference<View> held = walls.get(list);
+        View wall = held == null ? null : held.get();
+        if (wall == null) return;
+        int[] mine = new int[2], theirs = new int[2];
+        into.getLocationOnScreen(mine);
+        wall.getLocationOnScreen(theirs);
+        int saved = canvas.save();
+        canvas.translate(theirs[0] - mine[0], theirs[1] - mine[1]);
+        canvas.scale(wall.getScaleX(), wall.getScaleY());
+        wall.draw(canvas);
+        canvas.restoreToCount(saved);
+    }
+
     /** How long a look for solid views on and behind the bars waits after the last one, and how many views it may visit. */
     private static final long SWEEP_MS = 300;
     private static final int SWEEP_VIEWS = 900;
@@ -610,7 +705,7 @@ public final class IosBars {
 
     private static void sweep(Install install, View view, Rect bar, boolean low, Rect window, int[] budget, int depth) {
         if (budget[0]-- <= 0 || depth > 16 || view.getVisibility() != View.VISIBLE) return;
-        if (view == install.list || view == install.grown) return;
+        if (view == install.list || view == install.grown || view == install.wall) return;
         Drawable background = view.getBackground();
         boolean solid = background != null && !(background instanceof Frost) && !(background instanceof RippleDrawable);
         if (view != install.top && view != install.bottom && (solid || view.getElevation() != 0f)
@@ -704,6 +799,7 @@ public final class IosBars {
             list.getLocationOnScreen(theirs);
             int saved = canvas.save();
             canvas.clipRect(area);
+            drawWall(canvas, bar, list);
             canvas.translate(theirs[0] - mine[0], theirs[1] - mine[1]);
             list.draw(canvas);
             canvas.restoreToCount(saved);
@@ -808,7 +904,8 @@ public final class IosBars {
         Drawable own = now instanceof Frost ? ((Frost) now).own : now;
         Integer fallback = solid(barOwn) != null ? solid(barOwn) : solid(own);
         Drawable backdrop = new Backdrop(list, strip, strip.getResources().getDisplayMetrics().density * RADIUS_DP, fallback);
-        strip.setBackground(new StripFrost(backdrop, own, zhwii() ? null : faded(barOwn != null ? barOwn : own, strip), barOwn, band, low, bar));
+        strip.setBackground(new StripFrost(backdrop, own, zhwii() ? null : faded(barOwn != null ? barOwn : own, strip), barOwn, band, low, bar,
+            zhwii() ? strip : null, list));
     }
 
     /** [drawable]'s colour when it's a colour nothing shows through, else null. */
@@ -895,7 +992,7 @@ public final class IosBars {
      * message box has focus. Colours are the chat bar mock-up's own glass, rim and accent, light and dark.
      */
     static final class ZhwiiFrost extends Frost {
-        static final int LIGHT_FILL = 0x8CFFFFFF, DARK_FILL = 0x991A1A2A;
+        static final int LIGHT_FILL = 0xD1FFFFFF, DARK_FILL = 0xD11A1A2A;
         static final int LIGHT_RIM = 0xCCFFFFFF, DARK_RIM = 0x17FFFFFF;
         static final int LIGHT_ACCENT = 0xFF5A3EF0, DARK_ACCENT = 0xFF9C8CFF;
         private final float radius, rimWidth, ringWidth;
@@ -925,6 +1022,7 @@ public final class IosBars {
 
         @Override public void draw(Canvas canvas) {
             fillSlot(canvas, getBounds(), bar.get(), list.get());
+            drawFade(canvas, getBounds(), bar.get(), list.get(), true);
             box.set(getBounds());
             box.inset(insetX, insetY);
             if (box.isEmpty()) return;
@@ -982,6 +1080,7 @@ public final class IosBars {
         @Override public void draw(Canvas canvas) {
             View host = bar.get();
             fillSlot(canvas, getBounds(), host, list.get());
+            drawFade(canvas, getBounds(), host, list.get(), false);
             List<RectF> pieces = host == null ? new ArrayList<>() : topPieces(host, density);
             if (pieces.isEmpty()) {
                 RectF whole = new RectF(getBounds());
@@ -1089,13 +1188,33 @@ public final class IosBars {
         final int band;
         final boolean low;
         private final WeakReference<View> bar;
+        /** Set for the Zhwii look, which fades this strip instead of frosting it. */
+        private final WeakReference<View> strip, list;
 
-        StripFrost(Drawable backdrop, Drawable own, Drawable faded, Drawable from, int band, boolean low, View bar) {
+        StripFrost(Drawable backdrop, Drawable own, Drawable faded, Drawable from, int band, boolean low, View bar,
+                   View strip, View list) {
             super(backdrop, own, faded);
             this.from = from;
             this.band = band;
             this.low = low;
             this.bar = new WeakReference<>(bar);
+            this.strip = new WeakReference<>(strip);
+            this.list = new WeakReference<>(list);
+        }
+
+        private void paintGlass(Canvas canvas) {
+            View host = strip.get();
+            if (host == null) {
+                super.draw(canvas);
+                return;
+            }
+            Rect area = new Rect(getBounds());
+            if (band > 0) {
+                if (low) area.top = Math.max(area.top, area.bottom - band);
+                else area.bottom = Math.min(area.bottom, area.top + band);
+            }
+            fillSlot(canvas, area, host, list.get());
+            drawFade(canvas, area, host, list.get(), low);
         }
 
         @Override protected void onBoundsChange(Rect bounds) {
@@ -1110,7 +1229,7 @@ public final class IosBars {
 
         @Override public void draw(Canvas canvas) {
             if (band <= 0) {
-                super.draw(canvas);
+                paintGlass(canvas);
                 return;
             }
             if (own != null) {
@@ -1118,7 +1237,7 @@ public final class IosBars {
                 own.draw(canvas);
             }
             View shown = bar.get();
-            if (shown != null && shown.isShown()) super.draw(canvas);
+            if (shown != null && shown.isShown()) paintGlass(canvas);
         }
     }
 
@@ -1206,6 +1325,19 @@ public final class IosBars {
         Install had = installs.remove(chat);
         if (had == null) return;
         TelegramCalls.unfold(had.top);
+        if (had.wall != null) {
+            walls.remove(had.list);
+            had.wall.setPivotX(had.wallWas[4]);
+            had.wall.setPivotY(had.wallWas[5]);
+            had.wall.setScaleX(had.wallWas[0]);
+            had.wall.setScaleY(had.wallWas[1]);
+            had.wall.setTranslationX(had.wallWas[2]);
+            had.wall.setTranslationY(had.wallWas[3]);
+            for (Map.Entry<ViewGroup, boolean[]> entry : had.clips.entrySet()) {
+                entry.getKey().setClipChildren(entry.getValue()[0]);
+                entry.getKey().setClipToPadding(entry.getValue()[1]);
+            }
+        }
         if (had.paintedRoot != null) had.paintedRoot.setBackground(had.rootBackground);
         for (Map.Entry<View, Drawable> entry : had.cleared.entrySet()) {
             if (entry.getKey().getBackground() == null) entry.getKey().setBackground(entry.getValue());
@@ -1285,7 +1417,9 @@ public final class IosBars {
                     int[] mine = new int[2], theirs = new int[2];
                     bar.getLocationOnScreen(mine);
                     list.getLocationOnScreen(theirs);
-                    into.translate(theirs[0] - mine[0] - at.left, theirs[1] - mine[1] - at.top);
+                    into.translate(-at.left, -at.top);
+                    drawWall(into, bar, list);
+                    into.translate(theirs[0] - mine[0], theirs[1] - mine[1]);
                     list.draw(into);
                 } finally {
                     node.endRecording();
