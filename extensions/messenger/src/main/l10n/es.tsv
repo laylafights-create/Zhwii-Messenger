@@ -1198,3 +1198,6 @@ ios_bars_floating_box	Caja de mensaje flotante
 ios_bars_floating_box_help	La caja de mensaje se convierte en una cápsula de cristal redondeada que flota sobre tus mensajes.
 ios_bars_zhwii_box	Caja de mensaje Zhwii
 ios_bars_zhwii_box_help	Hace flotar la caja de mensaje como una píldora de cristal iluminada con un borde suave que se vuelve violeta al escribir, como la barra de chat de Zhwii. Funciona sin la caja de mensaje flotante. También oculta el botón de me gusta.
+telegram	Estilo Telegram
+ios_bars_zhwii_box.title	Aspecto estilo Telegram
+ios_bars_zhwii_box.description	Da a tus chats el aspecto de Telegram: la barra superior se divide en piezas de cristal flotantes, el cuadro de mensaje flota como una cápsula de cristal cuyo borde se vuelve violeta al escribir, los mensajes se ven borrosos debajo y el botón de me gusta desaparece. Funciona solo, sin Barras de chat translúcidas. Requiere Android 12 o superior.

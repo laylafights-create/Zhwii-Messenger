@@ -146,7 +146,7 @@ public final class IosBars {
     static void look(View chat, boolean now) {
         try {
             if (chat == null) return;
-            if (!blurs.getAsBoolean() || !Settings.wouldUse(KEY)) {
+            if (!blurs.getAsBoolean() || !active()) {
                 restore(chat);
                 return;
             }
@@ -169,7 +169,10 @@ public final class IosBars {
             }
             View above = bars.growsUp() ? stripAbove(chat, bars.top) : null;
             View below = bars.growsDown() && !floating() ? stripBelow(bars.bottom) : null;
-            if (install(chat, bars, above, below)) Settings.enabled(KEY);
+            if (install(chat, bars, above, below)) {
+                if (Settings.wouldUse(KEY)) Settings.enabled(KEY);
+                if (Settings.wouldUse(ZHWII)) Settings.enabled(ZHWII);
+            }
         } catch (Throwable error) {
             Settings.hookFailedPrivately(KEY, "Can't look over the chat's bars", error);
         }
@@ -555,12 +558,12 @@ public final class IosBars {
 
     /**
      * Whether the like button stays off the message box: the Telegram-style look has none, its send button takes that place,
-     * so turning the switch on turns this on with it. Messenger's own check for the button asks here first. Public, since
+     * so turning that switch on turns this on with it. Messenger's own check for the button asks here first. Public, since
      * the call comes from Messenger's own package.
      */
     public static boolean hideLikeButton() {
         try {
-            return Settings.wouldUse(KEY) && zhwii();
+            return Settings.wouldUse(ZHWII);
         } catch (RuntimeException | LinkageError error) {
             return false;
         }
@@ -569,6 +572,14 @@ public final class IosBars {
     /** Whether the capsule is asked to look like Zhwii's chat bar. */
     static boolean zhwii() {
         return Settings.preferences != null && Settings.preferences.getBoolean(ZHWII, false);
+    }
+
+    /**
+     * Whether the chat's bars are frosted at all: Translucent chat bars on, or the Telegram-style look on by itself,
+     * which is its own switch in its own section and brings the frost along.
+     */
+    static boolean active() {
+        return Settings.wouldUse(KEY) || Settings.wouldUse(ZHWII);
     }
 
     /** The message box's background: the capsule when [pill], else the same frost as the top bar. */

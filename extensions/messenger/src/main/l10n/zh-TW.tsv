@@ -1198,3 +1198,6 @@ ios_bars_floating_box	浮動訊息框
 ios_bars_floating_box_help	訊息框會變成浮在訊息上方的圓角玻璃膠囊。
 ios_bars_zhwii_box	Zhwii 訊息框
 ios_bars_zhwii_box_help	讓訊息框以發亮的玻璃膠囊浮起，邊緣柔和，輸入時會變成紫色，就像 Zhwii 聊天列。不開啟浮動訊息框也能使用。也會隱藏讚按鈕。
+telegram	Telegram 風格
+ios_bars_zhwii_box.title	Telegram 風格外觀
+ios_bars_zhwii_box.description	讓聊天室呈現 Telegram 外觀：頂部列拆成浮動的玻璃片，訊息框變成浮動的玻璃膠囊，輸入時邊框轉為紫色，訊息在下方模糊捲動，讚按鈕也會移除。可單獨使用，不需開啟半透明聊天列。需要 Android 12 或更新版本。

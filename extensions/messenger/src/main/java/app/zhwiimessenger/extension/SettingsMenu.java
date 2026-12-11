@@ -38,16 +38,16 @@ final class SettingsMenu {
     static final String[][] GROUPS = {
         {"inbox", "navigation", "chat_menu"},
         {"conversations", "stickers", "animations"},
-        {"theme", "tab_bar"},
+        {"theme", "tab_bar", "telegram"},
         {"photos_videos", "calls", "notifications", "links_bubbles"},
         {"privacy", "tracking"}};
     /** The label over each group's card, a SettingsText id, in the order of GROUPS. */
     static final String[] GROUP_NAMES = {"menu_group_chats", "menu_group_in_chat", "menu_group_look", "menu_group_media", "menu_group_privacy"};
     /** Each section's square, in the same color on light and dark: the icon on it is always white. */
     private static final String[] SECTIONS = {"inbox", "navigation", "chat_menu", "conversations", "stickers", "animations",
-        "theme", "tab_bar", "photos_videos", "calls", "notifications", "links_bubbles", "privacy", "tracking"};
+        "theme", "tab_bar", "photos_videos", "calls", "notifications", "links_bubbles", "privacy", "tracking", "telegram"};
     private static final int[] FILLS = {0xFF2E7CF6, 0xFF7B61FF, 0xFF0F9C9C, 0xFFE58A00, 0xFFD9A100, 0xFFE0408A,
-        0xFF8B5CF6, 0xFF3B82F6, 0xFF0E9F6E, 0xFF1FA84F, 0xFFE5484D, 0xFF0597B5, 0xFF5B6678, 0xFF0B8BD0};
+        0xFF8B5CF6, 0xFF3B82F6, 0xFF0E9F6E, 0xFF1FA84F, 0xFFE5484D, 0xFF0597B5, 0xFF5B6678, 0xFF0B8BD0, 0xFF2AABEE};
 
     private SettingsMenu() { }
 

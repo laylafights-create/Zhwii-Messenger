@@ -1198,3 +1198,6 @@ ios_bars_floating_box	Yüzen mesaj kutusu
 ios_bars_floating_box_help	Mesaj kutusu, mesajlarının üzerinde yüzen yuvarlak bir cam kapsüle dönüşür.
 ios_bars_zhwii_box	Zhwii mesaj kutusu
 ios_bars_zhwii_box_help	Mesaj kutusunu, yazarken morlaşan yumuşak bir kenarlığa sahip ışıklı bir cam hap olarak yüzdürür, tıpkı Zhwii sohbet çubuğu gibi. Yüzen mesaj kutusu olmadan da çalışır. Beğen düğmesini de gizler.
+telegram	Telegram tarzı
+ios_bars_zhwii_box.title	Telegram tarzı görünüm
+ios_bars_zhwii_box.description	Sohbetlere Telegram görünümü verir: üst çubuk yüzen cam parçalara ayrılır, mesaj kutusu yazarken kenarı mora dönen bir cam kapsül olarak yüzer, mesajlar altında bulanık kayar ve beğen düğmesi kaybolur. Saydam sohbet çubukları olmadan tek başına çalışır. Android 12 veya üstü gerekir.

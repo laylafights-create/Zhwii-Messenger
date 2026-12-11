@@ -1204,4 +1204,7 @@ menu_controls	%s điều khiển
 ios_bars_floating_box	Thanh soạn tin nổi
 ios_bars_floating_box_help	Thanh soạn tin thành một viên kính bo tròn, nổi trên tin nhắn.
 ios_bars_zhwii_box	Giao diện kiểu Telegram
-ios_bars_zhwii_box_help	Thanh soạn tin nổi như một viên kính sáng với viền mềm, chuyển sang màu tím khi bạn gõ, theo kiểu Telegram. Dùng được mà không cần bật thanh soạn tin nổi. Đồng thời ẩn nút Like.
+ios_bars_zhwii_box_help	Đoạn chat mang dáng Telegram: thanh trên cùng và thanh soạn tin thành kính nổi, nút Like rời khỏi thanh. Chạy riêng.
+telegram	Kiểu Telegram
+ios_bars_zhwii_box.title	Giao diện kiểu Telegram
+ios_bars_zhwii_box.description	Đoạn chat mang dáng Telegram: thanh trên cùng tách thành các mảnh kính nổi (vòng tròn sau nút Quay lại, viên kính sau tên và sau các nút gọi), thanh soạn tin thành viên kính sáng nổi, viền chuyển tím khi bạn gõ, tin nhắn chạy mờ bên dưới, và nút Like rời khỏi thanh. Chạy riêng, không cần bật Thanh chat trong mờ. Cần Android 12 hoặc mới hơn.

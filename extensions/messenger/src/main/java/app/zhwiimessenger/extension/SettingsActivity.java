@@ -222,6 +222,7 @@ public final class SettingsActivity extends Activity {
         {"floating_tab_bar", "Floating tab bar", "Switches the tab bar at the bottom to the floating style Messenger is trying out, which sits over your chats instead of below them. Messenger may keep its usual bar on some screens. Restart Messenger to see the change.", "tab_bar"},
         {"see_through_tab_bar", "See-through tab bar", "Lets your chats show through the floating tab bar at the bottom, as much as you pick below. The tab you're on and the icons stay as they are. Needs Floating tab bar, or Messenger's own floating bar. Restart Messenger to see the change.", "tab_bar"},
         {"tab_swipe", "Swipe between tabs", "Swipe sideways on your chats to move to the next tab in the bar at the bottom, instead of reaching down for its button. Hidden tabs are skipped, and a list that scrolls sideways keeps the swipe. Restart Messenger after you turn it on.", "tab_bar"},
+        {"ios_bars_zhwii_box", "Telegram-style look", "Gives your chats the Telegram look. The top bar breaks into floating glass pieces, a circle behind Back, a pill behind the name and one behind the call buttons, the message box floats as a lit glass pill whose rim turns violet while you type, the messages scroll blurred under both, and the like button leaves the box. Works on its own, without Translucent chat bars. Needs Android 12 or newer.", "telegram"},
         {"ai_stickers", "Hide AI sticker tools", "Hides the Generate and Generate AI sticker buttons, the AI sticker tab and AI sticker suggestions. Custom and music stickers in the Generate menu go with it.", "stickers"},
         {"avatar_stickers", "Hide avatar stickers", "Hides the avatar tab in the sticker keyboard.", "stickers"},
         {"emoji_drawer", "Restore old emoji drawer", "Brings back the earlier emoji keyboard layout by turning off Meta's redesign. Restart Messenger to see the change. Nothing changes if you never got the redesign.", "stickers"},
@@ -1304,8 +1305,6 @@ public final class SettingsActivity extends Activity {
                 else if (IosBars.KEY.equals(spec[0])) {
                     ui.add(wrapper, controlRow(IosBars.PILL, text.format(IosBars.PILL),
                         text.format("ios_bars_floating_box_help"), false), 8);
-                    ui.add(wrapper, controlRow(IosBars.ZHWII, text.format(IosBars.ZHWII),
-                        text.format("ios_bars_zhwii_box_help"), false), 8);
                 }
                 else if (RefreshRate.KEY.equals(spec[0])) refreshRates.addTo(wrapper);
                 else if (SeeThroughTabBar.KEY.equals(spec[0])) seeThroughLevels.addTo(wrapper);
@@ -1789,6 +1788,7 @@ public final class SettingsActivity extends Activity {
             case "navigation": return SettingsIcons.MENU;
             case "animations": return SettingsIcons.APPEARANCE;
             case "tab_bar": return SettingsIcons.TAB_BAR;
+            case "telegram": return SettingsIcons.CHATS;
             case "stickers": return SettingsIcons.LIKE;
             case "conversations": return SettingsIcons.WRITING;
             case "notifications": return SettingsIcons.NOTIFICATIONS;
@@ -2615,6 +2615,7 @@ public final class SettingsActivity extends Activity {
             if (StoryEye.OWNER.equals(spec[0])) inside = text.get(StoryEye.KEY) + " " + text.get("story_seen_button_help");
             if ("allow_screenshot".equals(spec[0])) inside = text.get(ViewOnceSave.KEY) + " " + text.get("save_view_once_help");
             if (MenuBlur.KEY.equals(spec[0])) inside = text.get(FloatingMenu.KEY) + " " + text.get("floating_menu_help");
+            if (IosBars.KEY.equals(spec[0])) inside = text.get(IosBars.PILL) + " " + text.get("ios_bars_floating_box_help");
             if ("hide_read_receipts".equals(spec[0])) inside = text.get(Settings.HIDE_DELIVERED) + " " + text.get("hide_delivered_help");
             if (ChatJump.KEY.equals(spec[0])) inside = text.get(ChatJump.PAGES) + " " + text.get("chat_page_buttons_help");
             if (InvisibleButtons.KEY.equals(spec[0])) inside = text.get(InvisibleButtonsPick.KEY) + " " + text.get("invisible_buttons_pick_help");

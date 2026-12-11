@@ -71,6 +71,8 @@ public final class Settings {
         bubbleRoutes = bubbleRoutesNow;
         // Chat Reveal rides on the chat hooks of Slide chats in and out.
         if (features.contains(ChatAnimation.KEY)) features.add(ChatReveal.KEY);
+        // The Telegram-style look is its own switch, on the hooks of Translucent chat bars.
+        if (features.contains(IosBars.KEY)) features.add(IosBars.ZHWII);
         installed = Collections.unmodifiableSet(features);
         // A fresh start logs each failure's stack again.
         hookErrorLogged.clear();
@@ -593,7 +595,6 @@ public final class Settings {
         owners.put(InvisibleButtonsPick.KEY, InvisibleButtons.KEY);
         owners.put(TabSlide.KEY, TabSwipe.KEY);
         owners.put(IosBars.PILL, IosBars.KEY);
-        owners.put(IosBars.ZHWII, IosBars.KEY);
         owners.put(TabFollow.KEY, TabSwipe.KEY);
         SUB_SWITCHES = Collections.unmodifiableMap(owners);
     }

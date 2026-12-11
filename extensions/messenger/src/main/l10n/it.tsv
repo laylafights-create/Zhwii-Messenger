@@ -1198,3 +1198,6 @@ ios_bars_floating_box	Casella messaggio fluttuante
 ios_bars_floating_box_help	La casella del messaggio diventa una capsula di vetro arrotondata che fluttua sui tuoi messaggi.
 ios_bars_zhwii_box	Casella messaggio Zhwii
 ios_bars_zhwii_box_help	Fa fluttuare la casella del messaggio come una pillola di vetro luminosa con un bordo morbido che diventa viola mentre scrivi, come la barra chat di Zhwii. Funziona anche senza la casella messaggio fluttuante. Nasconde anche il pulsante Mi piace.
+telegram	Stile Telegram
+ios_bars_zhwii_box.title	Aspetto stile Telegram
+ios_bars_zhwii_box.description	Dà alle chat l’aspetto di Telegram: la barra in alto si divide in pezzi di vetro fluttuanti, la casella del messaggio fluttua come una capsula di vetro il cui bordo diventa viola mentre scrivi, i messaggi scorrono sfocati sotto e il pulsante Mi piace sparisce. Funziona da solo, senza Barre della chat traslucide. Richiede Android 12 o versioni successive.
