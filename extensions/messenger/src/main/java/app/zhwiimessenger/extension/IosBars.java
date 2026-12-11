@@ -14,6 +14,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
@@ -204,8 +205,11 @@ public final class IosBars {
             frostTop(had.top, had.list);
             if (had.zhwii && had.top != null) TelegramCalls.fold(had.top, had.top.getResources().getDisplayMetrics().density);
             if (had.zhwii) {
-                clearInside(had, had.top);
-                clearInside(had, had.bottom);
+                try {
+                    keepClear(had, chat);
+                } catch (RuntimeException error) {
+                    Settings.hookFailedPrivately(ZHWII, "Can't clear the solid bands round the glass", error);
+                }
             }
             frostBox(had.bottom, had.list, had.pill);
             frostStrip(had.strip, had.band, false, had.top, had.list);
@@ -425,8 +429,12 @@ public final class IosBars {
         final boolean pill, margined;
         /** Whether that capsule is the Zhwii one. */
         final boolean zhwii;
-        /** Backgrounds taken off views inside the bars for the Zhwii look, to give back. */
+        /** Backgrounds taken off views on or behind the bars for the Zhwii look, to give back. */
         final Map<View, Drawable> cleared = new IdentityHashMap<>();
+        /** Elevation and translation Z taken off the same views, so they cast no shadow round the glass: {elevation, z}. */
+        final Map<View, float[]> lifted = new IdentityHashMap<>();
+        /** When the views on and behind the bars were last looked for. */
+        long swept;
         /** The margins added at each side and under the capsule, and the box's own from before. */
         final int side, gap, boxLeft, boxRight, boxBottom;
 
@@ -558,29 +566,76 @@ public final class IosBars {
         bar.setBackground(new ZhwiiTopFrost(backdrop, own, bar, density, darkBox(own, bar)));
     }
 
+    /** How long a look for solid views on and behind the bars waits after the last one, and how many views it may visit. */
+    private static final long SWEEP_MS = 300;
+    private static final int SWEEP_VIEWS = 900;
+
     /**
-     * The Zhwii look's glass pieces only work when nothing solid is drawn behind them, but Messenger fills its bars
-     * with views of their own that paint the bar's colour right across it: the white band round the pieces. Each view
-     * inside [bar] that spans its width loses its background (kept in [install] to give back), every frame, since
-     * Litho puts them back when it mounts the bar again.
+     * The Zhwii look's glass pieces only work when nothing solid is drawn behind them, but Messenger puts a solid colour
+     * (and the shadow that goes with it) on more than the bars: the views inside a bar, the view that holds it, and the
+     * strips beside it all paint a band of their own round the pieces, which showed as a white frame with a grey halo.
+     * Every view that sits on a bar, and the strip under the message box, loses its background and its elevation (kept in
+     * [install] to give back). The views already found are done again every frame, since Litho puts them back when it
+     * mounts them again; the search for new ones runs a few times a second. The message list, and everything that holds
+     * it, is left alone.
      */
-    private static void clearInside(Install install, View bar) {
-        if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
-        clearUnder(install, (ViewGroup) bar, bar.getWidth(), 0);
+    private static void keepClear(Install install, View chat) {
+        for (View view : install.lifted.keySet()) flatten(install, view);
+        long at = clock.getAsLong();
+        if (install.swept != 0 && at - install.swept < SWEEP_MS) return;
+        install.swept = at;
+        // The band can sit outside the chat's own view, so the search starts a few parents out, no further.
+        View start = chat;
+        for (int up = 0; up < 4 && start.getParent() instanceof View; up++) start = (View) start.getParent();
+        Rect window = bounds(chat.getRootView());
+        for (View bar : new View[] {install.top, install.bottom}) {
+            if (bar == null || bar.getWidth() <= 0 || bar.getHeight() <= 0) continue;
+            sweep(install, start, bounds(bar), bar == install.bottom, window, new int[] {SWEEP_VIEWS}, 0);
+        }
     }
 
-    private static void clearUnder(Install install, ViewGroup group, int width, int depth) {
-        if (depth > 4) return;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (child.getWidth() < width * WIDE) continue;
-            Drawable background = child.getBackground();
-            if (background != null && !(background instanceof Frost)) {
-                if (!install.cleared.containsKey(child)) install.cleared.put(child, background);
-                child.setBackground(null);
-            }
-            if (child instanceof ViewGroup) clearUnder(install, (ViewGroup) child, width, depth + 1);
+    private static void sweep(Install install, View view, Rect bar, boolean low, Rect window, int[] budget, int depth) {
+        if (budget[0]-- <= 0 || depth > 16 || view.getVisibility() != View.VISIBLE) return;
+        if (view == install.list || view == install.grown) return;
+        Drawable background = view.getBackground();
+        boolean solid = background != null && !(background instanceof Frost) && !(background instanceof RippleDrawable);
+        if (view != install.top && view != install.bottom && (solid || view.getElevation() != 0f)
+            && !(background instanceof Frost) && !inside(install.list, view)
+            && touches(view.getWidth() > 0 && view.getHeight() > 0 ? bounds(view) : null, bar, low, install, window)) {
+            flatten(install, view);
         }
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) sweep(install, group.getChildAt(i), bar, low, window, budget, depth + 1);
+    }
+
+    /**
+     * Whether a view at [at] is part of the bar's own paint: it sits on the bar (most of the narrower of the two is
+     * inside the other, and it is no more than a couple of bars tall, so the chat itself is never taken), or, for the
+     * message box, it is the strip under it that reaches the bottom of the window.
+     */
+    private static boolean touches(Rect at, Rect bar, boolean low, Install install, Rect window) {
+        if (at == null || at.width() <= 0 || at.height() <= 0) return false;
+        if (at.height() <= bar.height() * 2.6f && at.width() >= bar.width() * 0.5f) {
+            int across = Math.min(at.right, bar.right) - Math.max(at.left, bar.left);
+            int down = Math.min(at.bottom, bar.bottom) - Math.max(at.top, bar.top);
+            if (across >= Math.min(at.width(), bar.width()) * 0.6f && down >= Math.min(at.height(), bar.height()) * 0.5f) return true;
+        }
+        return low && at.width() >= bar.width() * 0.9f && at.top >= bar.bottom - SLACK
+            && at.top <= bar.bottom + install.gap + SLACK && at.bottom >= window.bottom - SLACK
+            && at.height() <= bar.height();
+    }
+
+    /** Takes the background and the shadow off [view], once remembering what it had. */
+    private static void flatten(Install install, View view) {
+        Drawable background = view.getBackground();
+        if (background != null && !(background instanceof Frost) && !(background instanceof RippleDrawable)) {
+            if (!install.cleared.containsKey(view)) install.cleared.put(view, background);
+            view.setBackground(null);
+        }
+        if (!install.lifted.containsKey(view)) install.lifted.put(view, new float[] {view.getElevation(), view.getTranslationZ()});
+        if (view.getElevation() != 0f) view.setElevation(0f);
+        if (view.getTranslationZ() != 0f) view.setTranslationZ(0f);
     }
 
     /** Whether the message box is asked to float as a capsule. */
@@ -863,41 +918,67 @@ public final class IosBars {
         }
     }
 
-    /** The glass pieces of the top bar in the bar's own coordinates, from where its small buttons sit. */
+    /** The height of every glass piece in the top bar, in dp: the same for all three, as in the chat bar mock-up. */
+    static final int PIECE_DP = 40;
+
+    /**
+     * The glass pieces of the top bar in the bar's own coordinates, from where its buttons sit: a circle round the back
+     * button, a circle (one button) or capsule (more) round the buttons on the right, and a capsule round the chat's
+     * name and picture, which Messenger makes one wide button. The name's capsule hugs that button instead of running on
+     * under the buttons that moved into the menu, so it no longer shows a long empty end after a name that was cut short.
+     * All three are as tall as [PIECE_DP] and sit on one line, the middle of the buttons.
+     */
     static List<RectF> topPieces(View bar, float d) {
         List<RectF> pieces = new ArrayList<>();
         int width = bar.getWidth(), height = bar.getHeight();
         if (width <= 0 || height <= 0) return pieces;
         List<RectF> buttons = new ArrayList<>();
         collectButtons(bar, 0f, 0f, buttons, 0);
-        RectF back = null;
-        float rightLeft = Float.MAX_VALUE, rightRight = -1f;
+        RectF back = null, title = null;
+        float rightLeft = Float.MAX_VALUE, rightRight = -1f, rightMid = 0f, rightCount = 0f;
         for (RectF button : buttons) {
-            if (button.width() > 64 * d || button.height() > 64 * d) continue;
+            if (button.width() > 64 * d || button.height() > 64 * d) {
+                // The chat's name and picture: a wide button that is not the whole bar.
+                if (button.width() < width * 0.9f && button.centerX() > width * 0.15f && button.centerX() < width * 0.85f
+                    && (title == null || button.width() > title.width())) title = button;
+                continue;
+            }
             if (button.centerX() < width * 0.2f) {
                 if (back == null || button.left < back.left) back = button;
             } else if (button.centerX() > width * 0.5f) {
                 rightLeft = Math.min(rightLeft, button.left);
                 rightRight = Math.max(rightRight, button.right);
+                rightMid += button.centerY();
+                rightCount++;
             }
         }
-        float mid = height / 2f;
+        float size = Math.min(PIECE_DP * d, height - 4 * d);
+        float mid = back != null ? back.centerY() : rightCount > 0 ? rightMid / rightCount : height / 2f;
+        mid = Math.max(size / 2f, Math.min(height - size / 2f, mid));
         float backRight = 8 * d, actionsLeft = width - 8 * d;
         if (back != null) {
-            float size = Math.min(40 * d, height - 4 * d);
             RectF circle = new RectF(back.centerX() - size / 2f, mid - size / 2f, back.centerX() + size / 2f, mid + size / 2f);
             pieces.add(circle);
             backRight = circle.right;
         }
         if (rightRight > 0f) {
-            float size = Math.min(44 * d, height - 4 * d);
-            RectF actions = new RectF(Math.max(4 * d, rightLeft - 4 * d), mid - size / 2f,
-                Math.min(width - 4 * d, rightRight + 4 * d), mid + size / 2f);
+            RectF actions;
+            if (rightRight - rightLeft <= 64 * d) {
+                float centre = (rightLeft + rightRight) / 2f;
+                actions = new RectF(centre - size / 2f, mid - size / 2f, centre + size / 2f, mid + size / 2f);
+            } else {
+                actions = new RectF(Math.max(4 * d, rightLeft - 4 * d), mid - size / 2f,
+                    Math.min(width - 4 * d, rightRight + 4 * d), mid + size / 2f);
+            }
             pieces.add(actions);
             actionsLeft = actions.left;
         }
-        float nameSize = Math.min(42 * d, height - 4 * d);
-        RectF name = new RectF(backRight + 6 * d, mid - nameSize / 2f, actionsLeft - 6 * d, mid + nameSize / 2f);
+        float nameLeft = backRight + 6 * d, nameRight = actionsLeft - 6 * d;
+        if (title != null) {
+            nameLeft = Math.max(nameLeft, title.left - 4 * d);
+            nameRight = Math.min(nameRight, title.right + 10 * d);
+        }
+        RectF name = new RectF(nameLeft, mid - size / 2f, nameRight, mid + size / 2f);
         if (name.width() > 60 * d && (back != null || rightRight > 0f)) pieces.add(name);
         return pieces;
     }
@@ -1046,6 +1127,10 @@ public final class IosBars {
         TelegramCalls.unfold(had.top);
         for (Map.Entry<View, Drawable> entry : had.cleared.entrySet()) {
             if (entry.getKey().getBackground() == null) entry.getKey().setBackground(entry.getValue());
+        }
+        for (Map.Entry<View, float[]> entry : had.lifted.entrySet()) {
+            entry.getKey().setElevation(entry.getValue()[0]);
+            entry.getKey().setTranslationZ(entry.getValue()[1]);
         }
         give(had.top, had.topZ, had.topOutline);
         give(had.bottom, had.bottomZ, had.bottomOutline);

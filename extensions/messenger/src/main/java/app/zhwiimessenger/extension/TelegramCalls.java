@@ -96,7 +96,7 @@ final class TelegramCalls {
     /** The menu under the info button. A tap on a row taps the button it stands for, hidden or not. */
     private static void menu(View info, View call, View video) {
         try {
-            PopupMenu popup = new PopupMenu(info.getContext(), info);
+            PopupMenu popup = new PopupMenu(info.getContext(), info, android.view.Gravity.END);
             Menu items = popup.getMenu();
             items.add(0, 1, 0, label(call, "Audio call"));
             items.add(0, 2, 1, label(video, "Video call"));
