@@ -202,6 +202,11 @@ public final class IosBars {
         if (had == null || had.broken) return;
         try {
             frostTop(had.top, had.list);
+            if (had.zhwii && had.top != null) TelegramCalls.fold(had.top, had.top.getResources().getDisplayMetrics().density);
+            if (had.zhwii) {
+                clearInside(had, had.top);
+                clearInside(had, had.bottom);
+            }
             frostBox(had.bottom, had.list, had.pill);
             frostStrip(had.strip, had.band, false, had.top, had.list);
             frostStrip(had.below, had.bandBelow, true, had.bottom, had.list);
@@ -420,6 +425,8 @@ public final class IosBars {
         final boolean pill, margined;
         /** Whether that capsule is the Zhwii one. */
         final boolean zhwii;
+        /** Backgrounds taken off views inside the bars for the Zhwii look, to give back. */
+        final Map<View, Drawable> cleared = new IdentityHashMap<>();
         /** The margins added at each side and under the capsule, and the box's own from before. */
         final int side, gap, boxLeft, boxRight, boxBottom;
 
@@ -549,6 +556,31 @@ public final class IosBars {
         float density = bar.getResources().getDisplayMetrics().density;
         Drawable backdrop = new Backdrop(list, bar, density * RADIUS_DP, solid(own));
         bar.setBackground(new ZhwiiTopFrost(backdrop, own, bar, density, darkBox(own, bar)));
+    }
+
+    /**
+     * The Zhwii look's glass pieces only work when nothing solid is drawn behind them, but Messenger fills its bars
+     * with views of their own that paint the bar's colour right across it: the white band round the pieces. Each view
+     * inside [bar] that spans its width loses its background (kept in [install] to give back), every frame, since
+     * Litho puts them back when it mounts the bar again.
+     */
+    private static void clearInside(Install install, View bar) {
+        if (!(bar instanceof ViewGroup) || bar.getWidth() <= 0) return;
+        clearUnder(install, (ViewGroup) bar, bar.getWidth(), 0);
+    }
+
+    private static void clearUnder(Install install, ViewGroup group, int width, int depth) {
+        if (depth > 4) return;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getWidth() < width * WIDE) continue;
+            Drawable background = child.getBackground();
+            if (background != null && !(background instanceof Frost)) {
+                if (!install.cleared.containsKey(child)) install.cleared.put(child, background);
+                child.setBackground(null);
+            }
+            if (child instanceof ViewGroup) clearUnder(install, (ViewGroup) child, width, depth + 1);
+        }
     }
 
     /** Whether the message box is asked to float as a capsule. */
@@ -732,7 +764,7 @@ public final class IosBars {
      * message box has focus. Colours are the chat bar mock-up's own glass, rim and accent, light and dark.
      */
     static final class ZhwiiFrost extends Frost {
-        static final int LIGHT_FILL = 0xC7FFFFFF, DARK_FILL = 0xB31A1A2A;
+        static final int LIGHT_FILL = 0xA6FFFFFF, DARK_FILL = 0xA61A1A2A;
         static final int LIGHT_RIM = 0xCCFFFFFF, DARK_RIM = 0x17FFFFFF;
         static final int LIGHT_ACCENT = 0xFF5A3EF0, DARK_ACCENT = 0xFF9C8CFF;
         private final float radius, rimWidth, ringWidth;
@@ -772,7 +804,9 @@ public final class IosBars {
             canvas.restoreToCount(saved);
             View shown = bar.get();
             boolean typing = shown != null && shown.hasFocus();
-            float width = typing ? ringWidth : rimWidth;
+            // No rim at rest: a white hairline read as a white border on coloured chats. Only the ring while typing.
+            if (!typing) return;
+            float width = ringWidth;
             rim.setStrokeWidth(width);
             rim.setColor(typing ? (dark ? DARK_ACCENT : LIGHT_ACCENT) : (dark ? DARK_RIM : LIGHT_RIM));
             edge.set(box);
@@ -826,11 +860,6 @@ public final class IosBars {
             super.draw(canvas);
             canvas.drawPath(shape, fill);
             canvas.restoreToCount(saved);
-            for (RectF piece : pieces) {
-                edge.set(piece);
-                edge.inset(density / 2f, density / 2f);
-                canvas.drawRoundRect(edge, edge.height() / 2f, edge.height() / 2f, rim);
-            }
         }
     }
 
@@ -1014,6 +1043,10 @@ public final class IosBars {
     static void restore(View chat) {
         Install had = installs.remove(chat);
         if (had == null) return;
+        TelegramCalls.unfold(had.top);
+        for (Map.Entry<View, Drawable> entry : had.cleared.entrySet()) {
+            if (entry.getKey().getBackground() == null) entry.getKey().setBackground(entry.getValue());
+        }
         give(had.top, had.topZ, had.topOutline);
         give(had.bottom, had.bottomZ, had.bottomOutline);
         if (had.strip != null && had.strip.getBackground() instanceof Frost) had.strip.setBackground(((Frost) had.strip.getBackground()).own);
