@@ -169,7 +169,7 @@ public final class IosBars {
                 return;
             }
             View above = bars.growsUp() ? stripAbove(chat, bars.top) : null;
-            View below = bars.growsDown() && !floating() ? stripBelow(bars.bottom) : null;
+            View below = bars.growsDown() && (!floating() || zhwii()) ? stripBelow(bars.bottom) : null;
             if (install(chat, bars, above, below)) {
                 if (Settings.wouldUse(KEY)) Settings.enabled(KEY);
                 if (Settings.wouldUse(ZHWII)) Settings.enabled(ZHWII);
@@ -435,6 +435,9 @@ public final class IosBars {
         final Map<View, float[]> lifted = new IdentityHashMap<>();
         /** When the views on and behind the bars were last looked for. */
         long swept;
+        /** The window's own background while it is painted the chat's colour behind the navigation bar, and whose it is. */
+        View paintedRoot;
+        Drawable rootBackground;
         /** The margins added at each side and under the capsule, and the box's own from before. */
         final int side, gap, boxLeft, boxRight, boxBottom;
 
@@ -467,7 +470,10 @@ public final class IosBars {
             this.pill = bottom != null && floating();
             this.zhwii = zhwii();
             ViewParent holder = bottom != null ? bottom.getParent() : null;
-            this.margined = pill && holder instanceof ViewGroup && placesByMargins((ViewGroup) holder, bottom);
+            boolean reaches = grows && bars.growsDown();
+            // The Telegram look never floats the box by margins: whatever Messenger paints round it would show beside the
+            // capsule. The box keeps its whole slot and paints all of it (see fillSlot), the capsule drawn inside.
+            this.margined = pill && !zhwii && holder instanceof ViewGroup && placesByMargins((ViewGroup) holder, bottom);
             float density = list.getResources().getDisplayMetrics().density;
             this.side = margined ? Math.round(density * PILL_SIDE_DP) : 0;
             this.gap = margined ? Math.round(density * PILL_BOTTOM_DP) : 0;
@@ -475,7 +481,7 @@ public final class IosBars {
             this.boxLeft = box != null ? box.leftMargin : 0;
             this.boxRight = box != null ? box.rightMargin : 0;
             this.boxBottom = box != null ? box.bottomMargin : 0;
-            boolean down = grows && bars.growsDown();
+            boolean down = reaches;
             this.below = down ? below : null;
             this.belowHeight = stripRoomBelow(this.below, bottom);
             this.bandBelow = this.below != null && inside(bottom, this.below) ? belowHeight : 0;
@@ -563,7 +569,7 @@ public final class IosBars {
         Drawable own = bar.getBackground();
         float density = bar.getResources().getDisplayMetrics().density;
         Drawable backdrop = new Backdrop(list, bar, density * RADIUS_DP, solid(own));
-        bar.setBackground(new ZhwiiTopFrost(backdrop, own, bar, density, darkBox(own, bar)));
+        bar.setBackground(new ZhwiiTopFrost(backdrop, own, bar, list, density, darkBox(own, bar)));
     }
 
     /** How long a look for solid views on and behind the bars waits after the last one, and how many views it may visit. */
@@ -591,6 +597,14 @@ public final class IosBars {
         for (View bar : new View[] {install.top, install.bottom}) {
             if (bar == null || bar.getWidth() <= 0 || bar.getHeight() <= 0) continue;
             sweep(install, start, bounds(bar), bar == install.bottom, window, new int[] {SWEEP_VIEWS}, 0);
+        }
+        // Under a message box the messages stop above, the window's own colour shows behind the navigation bar.
+        View root = chat.getRootView();
+        Integer base = install.bottom == null || install.paintedRoot != null ? null : baseColour(install.list, null);
+        if (base != null && root != null && bounds(install.list).bottom <= bounds(install.bottom).top + SLACK) {
+            install.paintedRoot = root;
+            install.rootBackground = root.getBackground();
+            root.setBackgroundColor(base);
         }
     }
 
@@ -638,6 +652,66 @@ public final class IosBars {
         if (view.getTranslationZ() != 0f) view.setTranslationZ(0f);
     }
 
+    /**
+     * When the messages don't run under [bar] (their view stops where the bar starts), what shows round the glass is
+     * whatever the window has behind the bar, a white band across the chat's own colour. The bar then paints the chat's
+     * own background over its room first: the colour, or a copy of the picture, of the first view around the list that
+     * has one. Where the messages do run under the bar nothing is painted, so the glass still shows them.
+     */
+    static void fillSlot(Canvas canvas, Rect area, View bar, View list) {
+        if (bar == null || list == null || area.isEmpty() || list.getWidth() <= 0) return;
+        Rect mine = bounds(bar), theirs = bounds(list);
+        int shared = Math.min(mine.bottom, theirs.bottom) - Math.max(mine.top, theirs.top);
+        if (shared > SLACK) {
+            showList(canvas, area, bar, list);
+            return;
+        }
+        int steps = 0;
+        for (ViewParent at = list.getParent(); at instanceof View && steps < 8; at = at.getParent(), steps++) {
+            View view = (View) at;
+            Drawable background = view.getBackground();
+            if (background == null || background instanceof Frost) continue;
+            if (background instanceof ColorDrawable) {
+                Paint paint = new Paint();
+                paint.setColor(((ColorDrawable) background).getColor() | 0xFF000000);
+                canvas.drawRect(area, paint);
+                return;
+            }
+            Drawable.ConstantState state = background.getConstantState();
+            if (state == null) return;
+            Drawable copy = state.newDrawable(bar.getResources()).mutate();
+            Rect home = bounds(view);
+            copy.setBounds(home.left - mine.left, Math.min(home.top, mine.top) - mine.top,
+                home.right - mine.left, Math.max(home.bottom, mine.bottom) - mine.top);
+            int saved = canvas.save();
+            canvas.clipRect(area);
+            copy.draw(canvas);
+            canvas.restoreToCount(saved);
+            return;
+        }
+    }
+
+    /**
+     * The messages themselves, sharp, over the whole of [area]: the glass pieces are cut out of them and blur what is
+     * under them, and between the pieces the messages scroll by as they do under Telegram's bars. It also covers
+     * whatever solid view Messenger left under the bar.
+     */
+    private static void showList(Canvas canvas, Rect area, View bar, View list) {
+        if (!(canvas instanceof RecordingCanvas)) return;
+        try {
+            int[] mine = new int[2], theirs = new int[2];
+            bar.getLocationOnScreen(mine);
+            list.getLocationOnScreen(theirs);
+            int saved = canvas.save();
+            canvas.clipRect(area);
+            canvas.translate(theirs[0] - mine[0], theirs[1] - mine[1]);
+            list.draw(canvas);
+            canvas.restoreToCount(saved);
+        } catch (RuntimeException error) {
+            Settings.hookFailedPrivately(ZHWII, "Can't draw the messages between the glass", error);
+        }
+    }
+
     /** Whether the message box is asked to float as a capsule. */
     static boolean floating() {
         return Settings.preferences != null && (Settings.preferences.getBoolean(PILL, false) || zhwii());
@@ -683,8 +757,10 @@ public final class IosBars {
         Install had = null;
         for (Install install : installs.values()) if (install.bottom == bar) had = install;
         int inset = had != null && had.margined ? 0 : Math.round(density * 4);
+        int insetX = had != null && had.margined ? 0 : Math.round(density * PILL_SIDE_DP);
+        int insetY = had != null && had.margined ? 0 : Math.round(density * PILL_BOTTOM_DP);
         if (zhwii()) {
-            bar.setBackground(new ZhwiiFrost(backdrop, own, bar, density, inset, darkBox(own, bar)));
+            bar.setBackground(new ZhwiiFrost(backdrop, own, bar, list, density, insetX, insetY, darkBox(own, bar)));
             redrawOnFocus(bar);
             return;
         }
@@ -732,7 +808,7 @@ public final class IosBars {
         Drawable own = now instanceof Frost ? ((Frost) now).own : now;
         Integer fallback = solid(barOwn) != null ? solid(barOwn) : solid(own);
         Drawable backdrop = new Backdrop(list, strip, strip.getResources().getDisplayMetrics().density * RADIUS_DP, fallback);
-        strip.setBackground(new StripFrost(backdrop, own, faded(barOwn != null ? barOwn : own, strip), barOwn, band, low, bar));
+        strip.setBackground(new StripFrost(backdrop, own, zhwii() ? null : faded(barOwn != null ? barOwn : own, strip), barOwn, band, low, bar));
     }
 
     /** [drawable]'s colour when it's a colour nothing shows through, else null. */
@@ -819,26 +895,28 @@ public final class IosBars {
      * message box has focus. Colours are the chat bar mock-up's own glass, rim and accent, light and dark.
      */
     static final class ZhwiiFrost extends Frost {
-        static final int LIGHT_FILL = 0xA6FFFFFF, DARK_FILL = 0xA61A1A2A;
+        static final int LIGHT_FILL = 0x8CFFFFFF, DARK_FILL = 0x991A1A2A;
         static final int LIGHT_RIM = 0xCCFFFFFF, DARK_RIM = 0x17FFFFFF;
         static final int LIGHT_ACCENT = 0xFF5A3EF0, DARK_ACCENT = 0xFF9C8CFF;
         private final float radius, rimWidth, ringWidth;
-        private final int inset;
+        private final int insetX, insetY;
         private final boolean dark;
-        private final WeakReference<View> bar;
+        private final WeakReference<View> bar, list;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path shape = new Path();
         private final RectF box = new RectF();
         private final RectF edge = new RectF();
 
-        ZhwiiFrost(Drawable backdrop, Drawable own, View bar, float density, int inset, boolean dark) {
+        ZhwiiFrost(Drawable backdrop, Drawable own, View bar, View list, float density, int insetX, int insetY, boolean dark) {
             super(backdrop, own, null);
             this.bar = new WeakReference<>(bar);
+            this.list = new WeakReference<>(list);
             this.radius = density * PILL_RADIUS_DP;
             this.rimWidth = density;
             this.ringWidth = density * 2;
-            this.inset = inset;
+            this.insetX = insetX;
+            this.insetY = insetY;
             this.dark = dark;
             fill.setStyle(Paint.Style.FILL);
             fill.setColor(dark ? DARK_FILL : LIGHT_FILL);
@@ -846,8 +924,9 @@ public final class IosBars {
         }
 
         @Override public void draw(Canvas canvas) {
+            fillSlot(canvas, getBounds(), bar.get(), list.get());
             box.set(getBounds());
-            box.inset(inset, inset);
+            box.inset(insetX, insetY);
             if (box.isEmpty()) return;
             float round = Math.min(radius, box.height() / 2f);
             shape.rewind();
@@ -879,7 +958,7 @@ public final class IosBars {
      * Litho moves its views about, and only the blur shows inside them.
      */
     static final class ZhwiiTopFrost extends Frost {
-        private final WeakReference<View> bar;
+        private final WeakReference<View> bar, list;
         private final float density;
         private final boolean dark;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -887,9 +966,10 @@ public final class IosBars {
         private final Path shape = new Path();
         private final RectF edge = new RectF();
 
-        ZhwiiTopFrost(Drawable backdrop, Drawable own, View bar, float density, boolean dark) {
+        ZhwiiTopFrost(Drawable backdrop, Drawable own, View bar, View list, float density, boolean dark) {
             super(backdrop, own, null);
             this.bar = new WeakReference<>(bar);
+            this.list = new WeakReference<>(list);
             this.density = density;
             this.dark = dark;
             fill.setStyle(Paint.Style.FILL);
@@ -901,6 +981,7 @@ public final class IosBars {
 
         @Override public void draw(Canvas canvas) {
             View host = bar.get();
+            fillSlot(canvas, getBounds(), host, list.get());
             List<RectF> pieces = host == null ? new ArrayList<>() : topPieces(host, density);
             if (pieces.isEmpty()) {
                 RectF whole = new RectF(getBounds());
@@ -1125,6 +1206,7 @@ public final class IosBars {
         Install had = installs.remove(chat);
         if (had == null) return;
         TelegramCalls.unfold(had.top);
+        if (had.paintedRoot != null) had.paintedRoot.setBackground(had.rootBackground);
         for (Map.Entry<View, Drawable> entry : had.cleared.entrySet()) {
             if (entry.getKey().getBackground() == null) entry.getKey().setBackground(entry.getValue());
         }
