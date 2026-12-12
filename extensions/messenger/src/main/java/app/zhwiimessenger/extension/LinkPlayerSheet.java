@@ -66,6 +66,10 @@ final class LinkPlayerSheet {
     /** The last such reading, "Facebook: 400x225, 3 s in, ready 4, 80 frames, 0 dropped", or empty. */
     private static volatile String lastCheck = "";
     static final int FADE_ANIMATION_MS = 220;
+    /** The room round the video inside the window, in dp. It was 16, which left a small picture on a narrow phone. */
+    static final int PAD_DP = 8;
+    /** What the window itself takes of the screen's height besides the video: its own margins, the title and the bars. */
+    static final int CHROME_DP = 170;
 
     /** YouTube's own player states. Anything else means it isn't playing and isn't finished. */
     static final int ENDED = 0;
@@ -182,7 +186,7 @@ final class LinkPlayerSheet {
         // Its buttons sit in a sheet over Messenger, so Invisible buttons lists them with ZhwiiMessenger's own (#191).
         InvisibleButtons.ownView(root);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(16));
+        root.setPadding(dp(PAD_DP), dp(PAD_DP + 4), dp(PAD_DP), dp(PAD_DP));
 
         title = new TextView(context);
         title.setMaxLines(1);
@@ -190,11 +194,16 @@ final class LinkPlayerSheet {
         title.setTextSize(15);
         title.setTextColor(MaterialYouTheme.chatIsLight() ? 0xFF1C1E21 : 0xFFE4E6EB);
         title.setText(embed.platform);
+        title.setPadding(dp(6), 0, dp(6), 0);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         stage = new FrameLayout(context);
         stage.setBackgroundColor(Color.BLACK);
         stage.setOnClickListener(tap -> showButtons());
+        // The window's real width is only known once it's laid out, so the stage's shape is set again from it then.
+        stage.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol && !fullScreen) sizeStage();
+        });
         LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(-1, -2);
         stageParams.topMargin = dp(10);
         root.addView(stage, stageParams);
@@ -214,10 +223,15 @@ final class LinkPlayerSheet {
         if (fullScreen) {
             params.height = metrics.heightPixels;
         } else {
-            int width = metrics.widthPixels - dp(32);
-            boolean tall = LinkPlayer.TIKTOK.equals(embed.platform) || LinkPlayer.INSTAGRAM.equals(embed.platform);
-            params.height = tall ? Math.min(Math.round(width * 16f / 9f), Math.round(metrics.heightPixels * 0.7f))
-                : Math.round(width * 9f / 16f);
+            // The measured width when there is one, since the window's own margins are the theme's to choose.
+            int width = stage.getWidth() > 0 ? stage.getWidth() : metrics.widthPixels - dp(32 + 2 * PAD_DP);
+            boolean tall = embed.portrait || LinkPlayer.TIKTOK.equals(embed.platform)
+                || LinkPlayer.INSTAGRAM.equals(embed.platform);
+            int room = Math.max(dp(240), metrics.heightPixels - dp(CHROME_DP));
+            // An upright video gets as much of the screen as fits, so it isn't a thin strip in the middle of a wide box.
+            int height = tall ? Math.min(Math.round(width * 16f / 9f), room) : Math.round(width * 9f / 16f);
+            if (params.height == height) return;
+            params.height = height;
         }
         stage.setLayoutParams(params);
     }
@@ -594,7 +608,7 @@ final class LinkPlayerSheet {
         fullScreen = on;
         sizeStage();
         if (title != null) title.setVisibility(on ? View.GONE : View.VISIBLE);
-        int pad = on ? 0 : dp(16);
+        int pad = on ? 0 : dp(PAD_DP);
         if (root != null) root.setPadding(pad, pad, pad, pad);
         Window window = dialog.getWindow();
         if (window != null) {

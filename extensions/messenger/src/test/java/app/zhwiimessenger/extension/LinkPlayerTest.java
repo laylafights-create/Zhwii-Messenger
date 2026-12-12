@@ -77,6 +77,12 @@ public class LinkPlayerTest {
         }
     }
 
+    @Test public void onlyAShortIsAnUprightYouTubeVideo() {
+        assertTrue(LinkPlayer.embedFor(Uri.parse("https://www.youtube.com/shorts/dQw4w9WgXcQ")).portrait);
+        assertFalse(LinkPlayer.embedFor(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).portrait);
+        assertFalse(LinkPlayer.embedFor(Uri.parse("https://youtu.be/dQw4w9WgXcQ")).portrait);
+    }
+
     @Test public void theOtherThreePlatformsGetTheirOwnEmbed() {
         LinkPlayer.Embed tiktok = embed("https://www.tiktok.com/@someone/video/7312345678901234567");
         assertEquals(LinkPlayer.TIKTOK, tiktok.platform);

@@ -66,6 +66,8 @@ final class LinkPlayer {
          * played with sound and no picture on some phones while YouTube's framed one showed (#246).
          */
         final boolean framed;
+        /** The video is upright, like a Short, so the window gives it a tall frame rather than a wide one. */
+        boolean portrait;
 
         Embed(String platform, String page, String host, String fallbackPage, boolean ownControls, boolean framed) {
             this.platform = platform;
@@ -136,7 +138,9 @@ final class LinkPlayer {
         if (!matches(YOUTUBE_ID, id)) return null;
         // No related videos at the end, no keyboard controls, and the frame's own buttons off since Zhwii draws them.
         String tail = "/embed/" + id + "?enablejsapi=1&playsinline=1&controls=0&rel=0&modestbranding=1&fs=0&disablekb=1";
-        return new Embed(YOUTUBE, YOUTUBE_HOST + tail, YOUTUBE_HOST, YOUTUBE_FALLBACK_HOST + tail, true, true);
+        Embed embed = new Embed(YOUTUBE, YOUTUBE_HOST + tail, YOUTUBE_HOST, YOUTUBE_FALLBACK_HOST + tail, true, true);
+        embed.portrait = watching == null && !path.isEmpty() && path.get(0).equals("shorts");
+        return embed;
     }
 
     /** /@someone/video/<number>, and /v/<number>.html as the older shape. */
