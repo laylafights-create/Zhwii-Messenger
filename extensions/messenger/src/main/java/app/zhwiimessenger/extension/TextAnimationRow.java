@@ -4,25 +4,28 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * Under Text animation: how thick the gliding cursor is, and its color. A slider sets the thickness and a strip of
- * dots sets the color, the first of them meaning the theme's own accent. Both save at once and show on the next
- * thing typed.
+ * Under Text animation: how thick the gliding cursor is, how bright, its color, and whether typing fast builds a combo. A slider
+ * sets the thickness, a strip of dots sets the color, the first of them meaning the theme's own accent, and a switch
+ * turns the combo on or off. All save at once and show on the next thing typed.
  */
 final class TextAnimationRow {
     private final SettingsActivity page;
     private final List<View> swatches = new ArrayList<>();
     private final List<Integer> swatchColors = new ArrayList<>();
     private TextView widthLabel;
+    private TextView brightLabel;
 
     TextAnimationRow(SettingsActivity page) {
         this.page = page;
@@ -51,6 +54,26 @@ final class TextAnimationRow {
         });
         ui.add(content, bar, 2);
 
+        ui.add(content, ui.text(text.get("text_animation_brightness"), 14, ui.text, true), 12);
+        brightLabel = ui.text("", 13, ui.muted, false);
+        ui.add(content, brightLabel, 2);
+        SeekBar glow = new SeekBar(page);
+        glow.setTag("text_animation_brightness_bar");
+        glow.setContentDescription(text.get("text_animation_brightness"));
+        glow.setMax(TextAnimation.BRIGHTNESS_MAX - TextAnimation.BRIGHTNESS_MIN);
+        glow.setProgress(TextAnimation.brightness() - TextAnimation.BRIGHTNESS_MIN);
+        showBrightness(TextAnimation.brightness());
+        glow.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seek, int progress, boolean fromUser) {
+                int percent = TextAnimation.BRIGHTNESS_MIN + progress;
+                showBrightness(percent);
+                if (fromUser && Settings.preferences != null) Settings.preferences.edit().putInt(TextAnimation.BRIGHTNESS, percent).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seek) {}
+            @Override public void onStopTrackingTouch(SeekBar seek) {}
+        });
+        ui.add(content, glow, 2);
+
         ui.add(content, ui.text(text.get("text_animation_color"), 14, ui.text, true), 12);
         LinearLayout row = ui.row();
         swatches.clear();
@@ -65,11 +88,28 @@ final class TextAnimationRow {
         ui.add(content, strip, 2);
         ((LinearLayout.LayoutParams) strip.getLayoutParams()).setMarginStart(-ui.dp(ThemeColors.DOT_INSET));
         showColor();
+
+        LinearLayout line = ui.row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(ui.text(text.get("text_animation_combo"), 14, ui.text, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch combo = ui.toggle(TextAnimation.COMBO, text.get("text_animation_combo"), text.get("text_animation_combo_help"),
+                TextAnimation.comboOn());
+        combo.setOnCheckedChangeListener((button, checked) -> {
+            if (Settings.preferences != null) Settings.preferences.edit().putBoolean(TextAnimation.COMBO, checked).apply();
+        });
+        line.addView(combo, new LinearLayout.LayoutParams(ui.dp(48), -2));
+        ui.add(content, line, 12);
+        ui.add(content, ui.text(text.get("text_animation_combo_help"), 13, ui.muted, false), 2);
     }
 
     private void showWidth(int steps) {
         if (widthLabel == null) return;
         widthLabel.setText(page.text.get("text_animation_width_value", String.format(java.util.Locale.ROOT, "%.1f", steps * 0.5f)));
+    }
+
+    private void showBrightness(int percent) {
+        if (brightLabel == null) return;
+        brightLabel.setText(page.text.get("text_animation_brightness_value", percent));
     }
 
     private void addSwatch(LinearLayout row, Integer color, String name) {

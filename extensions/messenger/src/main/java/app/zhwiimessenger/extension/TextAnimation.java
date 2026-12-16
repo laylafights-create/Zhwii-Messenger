@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -36,7 +37,9 @@ import java.util.WeakHashMap;
 
 /**
  * Animates typing: new letters drop in from above out of a blur, deleted ones drift off and break into fine dust, and a
- * pill-shaped cursor in the theme's colour glides after the text, stretching as it travels. It needs no dex hook. It follows focus on Messenger's own screens and works on any EditText there, except
+ * pill-shaped cursor in the theme's colour glides after the text, stretching as it travels. Typing fast builds a combo: a small
+ * count like x4 sits just after the cursor, pops on each key, takes brighter colors as it climbs and fades once typing
+ * stops. It needs no dex hook. It follows focus on Messenger's own screens and works on any EditText there, except
  * password fields. Chat heads have no activity, so they keep the stock text. Nothing typed is stored or logged.
  * Everything here runs on the main thread.
  */
@@ -57,9 +60,22 @@ public final class TextAnimation {
     static final String WIDTH = "text_animation_width";
     static final String COLOR = "text_animation_color";
     static final int WIDTH_MIN = 1, WIDTH_MAX = 16, WIDTH_DEFAULT = 5;
+    /** The cursor's saved brightness in percent: below 100 it fades toward the box, above 100 it turns paler. */
+    static final String BRIGHTNESS = "text_animation_brightness";
+    static final int BRIGHTNESS_MIN = 20, BRIGHTNESS_MAX = 150, BRIGHTNESS_DEFAULT = 100;
     /** How far above its line a new letter starts, in text sizes, and how soft it is at first, in dp. */
     static final float DROP = 0.6f;
     static final float BLUR_DP = 3f;
+    /** Whether the combo shows, on unless turned off. */
+    static final String COMBO = "text_animation_combo";
+    /** A key within this long of the last one keeps the combo going. */
+    static final long COMBO_WINDOW_MS = 1500;
+    /** How long the counter takes to fade once the combo is lost. */
+    static final long COMBO_FADE_MS = 320;
+    /** The count shows from the second key in a row. */
+    static final int COMBO_MIN_SHOW = 2;
+    /** Where each level of the count starts: its own color, then amber, orange, pink and a shifting rainbow. */
+    static final int[] TIERS = {COMBO_MIN_SHOW, 5, 10, 20, 40};
 
     private static final Map<View, Field> fields = new WeakHashMap<>();
     private static final Map<Activity, ViewTreeObserver.OnGlobalFocusChangeListener> screens = new WeakHashMap<>();
@@ -129,6 +145,20 @@ public final class TextAnimation {
         return Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, steps));
     }
 
+    static int brightness() {
+        android.content.SharedPreferences prefs = Settings.preferences;
+        int percent = prefs == null ? BRIGHTNESS_DEFAULT : prefs.getInt(BRIGHTNESS, BRIGHTNESS_DEFAULT);
+        return Math.max(BRIGHTNESS_MIN, Math.min(BRIGHTNESS_MAX, percent));
+    }
+
+    /** The cursor's color at the saved brightness: fainter under 100%, up to 60% toward white at 150%. */
+    static int bright(int color) {
+        int percent = brightness();
+        if (percent == 100) return color;
+        if (percent < 100) return withAlpha(color, percent / 100f);
+        return blend(color, Color.WHITE, (percent - 100) / 50f * 0.6f);
+    }
+
     /** The color the person picked, or null for the theme's accent. */
     static Integer pickedColor() {
         android.content.SharedPreferences prefs = Settings.preferences;
@@ -153,6 +183,44 @@ public final class TextAnimation {
         } catch (RuntimeException error) {
             return CURSOR_COLOR;
         }
+    }
+
+    static boolean comboOn() {
+        android.content.SharedPreferences prefs = Settings.preferences;
+        return prefs == null || prefs.getBoolean(COMBO, true);
+    }
+
+    /** The combo after one more key: it carries on within the window of the last key and starts again at 1 after it. */
+    static int nextCombo(int combo, long lastHit, long now) {
+        return combo > 0 && now >= lastHit && now - lastHit <= COMBO_WINDOW_MS ? combo + 1 : 1;
+    }
+
+    /** The combo after letters are deleted: one less for each, never below 0. */
+    static int shrunk(int combo, int letters) {
+        return Math.max(0, combo - Math.max(0, letters));
+    }
+
+    /** 0 below the second key in a row, then 1 to 5 as the combo passes 2, 5, 10, 20 and 40. */
+    static int tier(int combo) {
+        int level = 0;
+        for (int i = 0; i < TIERS.length; i++) if (combo >= TIERS[i]) level = i + 1;
+        return level;
+    }
+
+    /** The color of a level: the cursor's own at the first, then amber, orange, pink and a rainbow that keeps shifting. */
+    static int comboColor(int level, int base, long now) {
+        switch (level) {
+            case 2: return 0xFFFFB300;
+            case 3: return 0xFFFF6D00;
+            case 4: return 0xFFFF2D75;
+            case 5: return Color.HSVToColor(new float[] {(now / 6) % 360, 0.75f, 1f});
+            default: return base;
+        }
+    }
+
+    static int withAlpha(int color, float share) {
+        return Color.argb(Math.max(0, Math.min(255, Math.round(Color.alpha(color) * share))), Color.red(color),
+                Color.green(color), Color.blue(color));
     }
 
     static float easeOut(float t) {
@@ -211,6 +279,7 @@ public final class TextAnimation {
         private final List<Dust> dust = new ArrayList<>();
         private final List<Appear> appearing = new ArrayList<>();
         private final List<Ghost> pending = new ArrayList<>();
+        private final TextPaint badgeText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pill = new RectF();
         private final int[] at = new int[2];
         private CharSequence before = "";
@@ -224,10 +293,16 @@ public final class TextAnimation {
         private float cursorX, cursorY, cursorHeight, targetX, targetY, targetHeight;
         private boolean cursorPlaced;
         private long movedAt, lastFrame;
+        /** The combo: keys in a row, when the last came, when the counter last popped, and when it was lost. */
+        private int combo, fadedCombo;
+        private long lastHit, popAt, endedAt;
+        private boolean popDown;
 
         Field(EditText edit) {
             this.edit = edit;
             density = edit.getResources().getDisplayMetrics().density;
+            badgeText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            badgeText.setTextAlign(Paint.Align.LEFT);
         }
 
         void start() {
@@ -266,6 +341,9 @@ public final class TextAnimation {
             ghosts.clear();
             dust.clear();
             pending.clear();
+            combo = fadedCombo = 0;
+            lastHit = popAt = endedAt = 0;
+            popDown = false;
             root = null;
         }
 
@@ -339,6 +417,12 @@ public final class TextAnimation {
                 while (ghosts.size() > MAX_GHOSTS) ghosts.remove(0);
                 int from = start + kept[0], to = start + added - kept[1];
                 if (to > from && s instanceof Editable) appear((Editable) s, from, to, now);
+                // Letters really gone, not just rewritten by the keyboard.
+                int gone = removed - kept[0] - kept[1] > 0 ? before.codePointCount(kept[0], removed - kept[1]) : 0;
+                if (comboOn()) {
+                    if (to > from) hit(now);
+                    else if (gone > 0) shrink(now, gone);
+                }
                 schedule(0);
             } catch (RuntimeException error) {
                 Settings.hookFailed(KEY, "Can't animate typed text", error);
@@ -359,6 +443,25 @@ public final class TextAnimation {
                 appearing.add(span);
                 text.setSpan(span, i, next, Editable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+        }
+
+        /** One more key: the combo grows and the count pops. */
+        private void hit(long now) {
+            combo = nextCombo(combo, lastHit, now);
+            lastHit = now;
+            popAt = now;
+            popDown = false;
+            endedAt = 0;
+        }
+
+        /** Letters deleted: the combo drops by that many, the count squeezes, and the window starts again. */
+        private void shrink(long now, int letters) {
+            if (combo <= 0) return;
+            combo = shrunk(combo, letters);
+            lastHit = now;
+            popAt = now;
+            popDown = true;
+            endedAt = 0;
         }
 
         private void scatter(Ghost ghost, long now) {
@@ -400,10 +503,18 @@ public final class TextAnimation {
                 }
                 ghosts.removeIf(ghost -> now - ghost.born >= DUST_MS);
                 dust.removeIf(grain -> now - grain.born >= DUST_MS);
+                if (combo > 0 && now - lastHit > COMBO_WINDOW_MS) {
+                    // Too long since the last key: the counter lets go, fading from the moment the window closed.
+                    fadedCombo = combo;
+                    endedAt = lastHit + COMBO_WINDOW_MS;
+                    combo = 0;
+                }
+                if (endedAt > 0 && now - endedAt >= COMBO_FADE_MS) endedAt = 0;
                 boolean gliding = glide(now);
                 invalidateSelf();
+                boolean comboing = combo > 0 || endedAt > 0;
                 // Idle, it only wakes to blink the cursor.
-                schedule(gliding || !appearing.isEmpty() || !ghosts.isEmpty() || !dust.isEmpty() ? 0 : 250);
+                schedule(gliding || comboing || !appearing.isEmpty() || !ghosts.isEmpty() || !dust.isEmpty() ? 0 : 250);
             } catch (RuntimeException error) {
                 Settings.hookFailed(KEY, "Can't draw the text animation", error);
                 stop();
@@ -488,6 +599,7 @@ public final class TextAnimation {
                             grain.radius * (1f - 0.5f * t), dot);
                 }
             }
+            drawCount(canvas, now);
             if (!ownCursor || !cursorPlaced || !edit.isCursorVisible() || !edit.hasWindowFocus() || !edit.isShown()
                     || edit.getSelectionStart() != edit.getSelectionEnd()) return;
             long still = now - movedAt;
@@ -514,9 +626,42 @@ public final class TextAnimation {
                 centerY += dy * 0.15f;
             }
             pill.set(centerX - halfWide, centerY - halfTall, centerX + halfWide, centerY + halfTall);
-            dot.setColor(cursorColor(edit.getCurrentTextColor()));
+            dot.setColor(bright(cursorColor(edit.getCurrentTextColor())));
             float round = Math.min(halfWide, halfTall);
             canvas.drawRoundRect(pill, round, round, dot);
+        }
+
+        /** The combo as a small count, like x4, just after the cursor on the text's baseline. It grows and brightens with the combo. */
+        private void drawCount(Canvas canvas, long now) {
+            int shown = combo > 0 ? combo : fadedCombo;
+            float fade = combo > 0 ? 1f : endedAt > 0 ? 1f - (now - endedAt) / (float) COMBO_FADE_MS : 0f;
+            if (shown < COMBO_MIN_SHOW || fade <= 0f || !cursorPlaced || !edit.hasWindowFocus() || !edit.isShown()) return;
+            // Hidden once the cursor scrolls out of the box.
+            edit.getLocationInWindow(at);
+            float top = at[1], bottom = top + edit.getHeight();
+            root.getLocationInWindow(at);
+            float middle = cursorY + cursorHeight / 2f;
+            if (middle < top - at[1] || middle > bottom - at[1]) return;
+            int level = tier(shown);
+            int color = comboColor(level, cursorColor(edit.getCurrentTextColor()), now);
+            badgeText.setTextSize(edit.getTextSize() * (0.6f + 0.05f * (level - 1)));
+            badgeText.setColor(withAlpha(color, (level == 1 ? 0.8f : 0.95f) * fade));
+            if (level >= 3 && Build.VERSION.SDK_INT >= 28) badgeText.setShadowLayer(4f * density, 0f, 0f, withAlpha(color, 0.6f * fade));
+            else badgeText.clearShadowLayer();
+            String label = "x" + shown;
+            float width = badgeText.measureText(label);
+            float left = Math.min(cursorX + 8f * density, root.getWidth() - width - 6f * density);
+            float baseline = cursorY - edit.getPaint().ascent();
+            // A little bigger on each key, then it settles. From level 3 it also sways.
+            float settle = combo > 0 ? 1f - easeOut(Math.min(1f, (now - popAt) / 180f)) : 0f;
+            float pop = popDown ? 1f - 0.3f * settle : 1f + 0.4f * settle;
+            float sway = level >= 3 ? (float) Math.sin(now / 120.0) * (level - 2) * 2f : 0f;
+            canvas.save();
+            canvas.rotate(sway, left, baseline);
+            canvas.scale(pop, pop, left, baseline);
+            canvas.drawText(label, left, baseline, badgeText);
+            canvas.restore();
+            badgeText.clearShadowLayer();
         }
 
         @Override public void onViewAttachedToWindow(View view) {

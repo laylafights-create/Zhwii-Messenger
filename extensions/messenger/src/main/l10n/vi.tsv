@@ -8,8 +8,12 @@ navigation	Điều hướng
 animations	Hiệu ứng
 text_animation_width	Độ dày con trỏ
 text_animation_width_value	%1$s dp
+text_animation_brightness	Độ sáng con trỏ
+text_animation_brightness_value	%1$d%%
 text_animation_color	Màu con trỏ
 text_animation_color_own	Màu giao diện
+text_animation_combo	Combo khi gõ
+text_animation_combo_help	Gõ nhanh thì một số combo nhỏ như x4 đi theo con trỏ, tăng dần theo từng phím, giảm dần khi bạn xóa chữ và đổi màu từ hổ phách sang cam, hồng rồi cầu vồng khi lên cao. Khoảng một giây rưỡi không gõ phím nào thì số đó mờ đi.
 tab_bar	Thanh thẻ
 stickers	Nhãn dán
 conversations	Cuộc trò chuyện
@@ -1063,7 +1067,7 @@ auto_reply.description	Khi tin nhắn chứa từ khóa do bạn chỉ định, 
 text_style.title	Văn bản in đậm và in nghiêng
 text_style.description	Chọn văn bản bạn đã nhập, sau đó chọn 'Đậm' hoặc 'Nghiêng' trong menu bật lên (có thể ẩn trong menu ba chấm). Chọn lại để hoàn tác. 'Đậm' chuyển đổi các chữ cái từ A đến Z (bao gồm cả chữ cái có dấu) và chữ số; 'Nghiêng' chỉ chuyển đổi các chữ cái, các hệ thống văn bản khác giữ nguyên. Đây là các ký tự Unicode đặc biệt nên điện thoại nào cũng hiển thị được, nhưng trình đọc màn hình có thể đọc chúng theo cách không tự nhiên.
 text_animation.title	Hiệu ứng gõ chữ
-text_animation.description	Chữ mới rơi từ trên xuống và rõ dần từ mờ, chữ bị xóa trôi đi rồi vỡ thành bụi mịn, con trỏ bo tròn theo màu giao diện lướt theo khi bạn gõ. Bong bóng chat vẫn dùng chữ như cũ. Android 9 giữ con trỏ gốc. Cài đặt Xóa ảnh động của Android sẽ tắt hiệu ứng này.
+text_animation.description	Chữ mới rơi từ trên xuống và rõ dần từ mờ, chữ bị xóa trôi đi rồi vỡ thành bụi mịn, con trỏ bo tròn theo màu giao diện lướt theo khi bạn gõ. Bong bóng chat vẫn dùng chữ như cũ. Gõ nhanh thì có số combo nhỏ nhiều màu như x4 đi theo con trỏ. Android 9 giữ con trỏ gốc. Cài đặt Xóa ảnh động của Android sẽ tắt hiệu ứng này.
 quiet_calls.title	Tắt tiếng cuộc gọi đến
 quiet_calls.description	Vẫn nhận được cuộc gọi đến, nhưng Messenger sẽ không đổ chuông, rung hoặc bật lên màn hình. Cuộc gọi đến sẽ nằm trong thanh thông báo kèm theo các nút trả lời và từ chối. Cuộc gọi nhỡ sẽ vẫn hiển thị trong phòng chat. Bật Chỉ những cuộc trò chuyện đã chọn để chỉ áp dụng cho những cuộc trò chuyện bạn chọn, các cuộc gọi khác vẫn đổ chuông. Nếu ứng dụng Facebook đã được cài đặt trên điện thoại, nó vẫn có thể đổ chuông do cùng một cuộc gọi đó.
 quiet_mode.title	Chế độ im lặng

@@ -485,8 +485,12 @@ final class SettingsText {
         ENGLISH.put("home_header_center_help", "Puts the header in the middle of the top of your chat list instead of at the start.");
         ENGLISH.put("text_animation_width", "Cursor thickness");
         ENGLISH.put("text_animation_width_value", "%1$s dp");
+        ENGLISH.put("text_animation_brightness", "Cursor brightness");
+        ENGLISH.put("text_animation_brightness_value", "%1$d%%");
         ENGLISH.put("text_animation_color", "Cursor color");
         ENGLISH.put("text_animation_color_own", "Theme color");
+        ENGLISH.put("text_animation_combo", "Typing combo");
+        ENGLISH.put("text_animation_combo_help", "Type fast and a small count like x4 follows the cursor, going up with every key, going back down as you delete, and turning amber, orange, pink and then rainbow as it climbs. It fades after about a second and a half without a key.");
         ENGLISH.put("home_header_color", "Color");
         ENGLISH.put("home_header_color_own", "Its own colors");
         ENGLISH.put("home_header_color_white", "White");
